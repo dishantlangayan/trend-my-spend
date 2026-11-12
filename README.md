@@ -28,8 +28,8 @@ statement). Other issuers need a parser, see [Adding a statement format](#adding
 
 You are always the trigger; nothing watches the folder yet.
 
-1. Drop statement files in the `statements/` folder.
-2. In SAM, chat with **tms-steward**: "analyze all statements" (or "analyze the October statements").
+1. Drop statement files in the `statements/` folder. Sub-folders are fine (for example one per card); files are recognized by their content, not by folder or file name.
+2. In SAM, chat with **tms-steward**: "analyze all statements", "analyze the January statements" or "analyze the TD Visa statements for January". A month picks every statement whose period overlaps it, and a card name narrows by folder, file name or format.
 3. tms-steward hands the job to the **tms-analyze-statements** workflow and reports what happened: each file's outcome,
    merchants the model was unsure about (you decide those), statement gaps by account and date, and the report files.
 4. Open `reports/monthly-YYYY-MM.html` and `reports/yearly-YYYY.html` in a browser.

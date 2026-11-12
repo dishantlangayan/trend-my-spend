@@ -17,14 +17,15 @@ def ok(cond, msg):
 
 d = tempfile.mkdtemp(prefix="tms_syn_")
 ops.init_project(d)
-subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "make_demo_data.py"), os.path.join(d, "statements")], check=True, capture_output=True)
+subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "make_demo_data.py"), os.path.join(d, "statements", "Demo Bank")], check=True, capture_output=True)
 with open(os.path.join(d, "config", "accounts.json"), "w") as f:
     json.dump({"csv_sources": [{"filename_regex": "Demo Bank Activity", "account": "demo_chequing_0001"}]}, f)
 with open(os.path.join(d, "config", "settings.json"), "w") as f:
     json.dump({"statements_dir": "statements", "payroll_regex": "ACME CORP"}, f)
 
 sc = ops.scan(d)
-ok(len(sc["files"]) == 1 and sc["files"][0]["format"] == "td_bank_csv" and len(sc["paths_to_ingest"]) == 1, "scan finds the demo CSV")
+ok(len(sc["files"]) == 1 and sc["files"][0]["format"] == "td_bank_csv" and len(sc["paths_to_ingest"]) == 1, "scan finds the demo CSV inside a sub-folder")
+ok(len(ops.scan(d, match="demo bank")["files"]) == 1 and len(ops.scan(d, match="visa")["files"]) == 0 and len(ops.scan(d, month="2026-03", match="td_bank")["files"]) == 1, "scan can narrow by text and by month")
 res = ops.ingest_one(d, sc["paths_to_ingest"][0], today=TODAY)
 ok(res["outcome"] == "ingested" and res["rows_inserted"] == 163, "ingest loads 163 rows and its balance chain reconciles")
 ok(ops.ingest_one(d, sc["paths_to_ingest"][0], today=TODAY)["outcome"] == "skipped", "loading the same file again is skipped")

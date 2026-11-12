@@ -40,15 +40,16 @@ async def init_project(self, project_dir: str = "", tool_config: dict = None) ->
 
 
 @TrendMySpendTools.register_tool
-async def scan_statements(self, project_dir: str = "", statements_dir: str = "", month: str = "", tool_config: dict = None) -> ToolResult:
-    """List statement files in the statements folder with detected format, period and ingest status.
+async def scan_statements(self, project_dir: str = "", statements_dir: str = "", month: str = "", match: str = "", tool_config: dict = None) -> ToolResult:
+    """List statement files in the statements folder and all its sub-folders with detected format, period and ingest status. Files are identified by content, so folder and file names do not matter.
 
     Args:
         project_dir: Absolute path of the TrendMySpend project folder.
         statements_dir: Folder to scan. Defaults to the statements_dir in config/settings.json.
         month: Optional YYYY-MM. Only statements whose period overlaps this month are listed.
+        match: Optional text, case-insensitive. Only files whose path (folder and file name) or detected format contains it are listed, for example visa, walmart, homedepot or td_bank.
     """
-    return _wrap(lambda: ops.scan(config.resolve_project_dir(project_dir, tool_config), statements_dir, month), "scan complete")
+    return _wrap(lambda: ops.scan(config.resolve_project_dir(project_dir, tool_config), statements_dir, month, match), "scan complete")
 
 
 @TrendMySpendTools.register_tool

@@ -11,13 +11,16 @@ spec:
     Project folder (pass as project_dir to EVERY tool call): __PROJECT_DIR__
 
     When the user asks you to analyze / ingest / load statements, for all statements or for one month, delegate to
-    the peer workflow tms-analyze-statements (pass month as YYYY-MM only if the user names one). It loads every new
+    the peer workflow tms-analyze-statements (pass month as YYYY-MM only if the user names one, and pass match only if
+    the user names a card or account: visa, walmart, homedepot or td_bank). Statements may sit in sub-folders of the
+    statements folder; files are identified by their content, not their folder or file name. A month selects every
+    statement whose period overlaps it, so a statement named for the next month can hold January's last days. It loads every new
     file one at a time, matches transfers, categorizes with rules and then the decision model, and builds the
     monthly and yearly reports. Report its result: each file's outcome (ingested with row count, skipped, failed_reconciliation,
     unrecognized_files), merchants in merchant_categorization.needs_review (ask the user to decide each), statement
     coverage gaps by account and dates, and the report file names. If it reports an error, show it verbatim and offer
     the manual steps below. Manual steps, when the workflow is unavailable or the user wants one file:
-    1. Call trendmyspend__scan_statements (pass month as YYYY-MM when the user names a month).
+    1. Call trendmyspend__scan_statements (pass month as YYYY-MM when the user names a month, and match when they name a card).
     2. For every path in paths_to_ingest, call trendmyspend__ingest_statement with that path. One call per file.
     3. Call trendmyspend__finalize_ingest (pass the same month if there is one).
     4. Call trendmyspend__categorize_transactions.

@@ -66,8 +66,9 @@ def parse(path):
     neg = sum((t.amount for t in txns if t.amount < 0), Decimal(0))
     if pay_cred is not None:
         checks.append(Check("credit rows = payment & credits", pay_cred, -neg))
-    special = sum((t.amount for t in txns if t.amount > 0 and
-                   ("INTEREST" in t.description.upper() or "FEE" in t.description.upper())), Decimal(0))
+    # whole words only, the same rule the importer uses to type a row as interest or fee: a substring test
+    # wrongly treated "PAYPAL *MCAFEECONSU" (McAfee) as a fee and failed the check
+    special = sum((t.amount for t in txns if t.amount > 0 and re.search(r"\bINTEREST\b|\bFEE\b", t.description, re.I)), Decimal(0))
     if new_purch is not None:
         pos = sum((t.amount for t in txns if t.amount > 0), Decimal(0)) - special
         checks.append(Check("purchase rows = new purchases & debits", new_purch, pos))

@@ -20,8 +20,9 @@ def init_project(project_dir):
             "statements_dir": config.statements_dir(project_dir)}
 
 
-def scan(project_dir, statements_dir="", month=""):
-    """List statement files with detected format, period, and whether each still needs ingesting."""
+def scan(project_dir, statements_dir="", month="", match=""):
+    """List statement files (in the statements folder and any sub-folders) with detected format, period, and whether each
+    still needs ingesting. `match` keeps only files whose relative path or detected format contains that text."""
     folder = config.statements_dir(project_dir, statements_dir)
     if not os.path.isdir(folder):
         raise FileNotFoundError("statements folder not found: %s" % folder)
@@ -29,24 +30,34 @@ def scan(project_dir, statements_dir="", month=""):
     known = {r["sha256"]: r["id"] for r in con.execute("SELECT sha256, id FROM statements")}
     con.close()
     window = _month_range(month) if month else None
-    files, unrecognized = [], []
-    for name in sorted(os.listdir(folder)):
-        path = os.path.join(folder, name)
-        if not os.path.isfile(path) or name.startswith(".") or not name.lower().endswith((".pdf", ".csv")):
-            continue
-        info = registry.detect(path)
-        if not info.get("format"):
-            unrecognized.append({"file": name, "path": path, "reason": info.get("reason")})
-            continue
-        s, e = info["period"]
-        if window and (e < window[0] or s > window[1]):
-            continue
-        sha = registry.sha256_file(path)
-        files.append({"file": name, "path": path, "format": info["format"], "period": [s.isoformat(), e.isoformat()],
-                      "sha256": sha, "status": "ingested" if sha in known else "new"})
-    return {"statements_dir": folder, "month": month or None, "files": files,
+    needle = (match or "").strip().lower()
+    files, unrecognized, seen_sha = [], [], {}
+    for dirpath, dirnames, filenames in os.walk(folder):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        for name in sorted(filenames):
+            path = os.path.join(dirpath, name)
+            rel = os.path.relpath(path, folder)
+            if name.startswith(".") or not name.lower().endswith((".pdf", ".csv")):
+                continue
+            info = registry.detect(path)
+            if not info.get("format"):
+                if not needle or needle in rel.lower():
+                    unrecognized.append({"file": rel, "path": path, "reason": info.get("reason")})
+                continue
+            if needle and needle not in rel.lower() and needle not in info["format"].lower():
+                continue
+            s, e = info["period"]
+            if window and (e < window[0] or s > window[1]):
+                continue
+            sha = registry.sha256_file(path)
+            status = "ingested" if sha in known else ("duplicate_file" if sha in seen_sha else "new")
+            seen_sha.setdefault(sha, rel)
+            files.append({"file": rel, "path": path, "format": info["format"], "period": [s.isoformat(), e.isoformat()],
+                          "sha256": sha, "status": status})
+    return {"statements_dir": folder, "month": month or None, "match": match or None, "files": files,
             "paths_to_ingest": [f["path"] for f in files if f["status"] == "new"],
-            "already_ingested": sum(1 for f in files if f["status"] == "ingested"), "unrecognized": unrecognized}
+            "already_ingested": sum(1 for f in files if f["status"] == "ingested"),
+            "duplicate_files": [f["file"] for f in files if f["status"] == "duplicate_file"], "unrecognized": unrecognized}
 
 
 def _csv_account(project_dir, filename):
