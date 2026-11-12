@@ -1,0 +1,61 @@
+# Architecture
+
+```
+statements/ (PDF, CSV)            you drop files here; local only
+      |
+tms-steward  ----delegates---->  workflow tms-analyze-statements
+                                   scan -> ingest (map, one file at a time) -> finalize (match transfers)
+                                   -> categorize (rules) -> workflow tms-categorize (decision model)
+                                   -> monthly report -> yearly report
+      |
+tms-analyst  ---- read-only ---> spend_query, find_transactions, coverage, reports
+      |
+toolset trendmyspend (Python)  -> data/trendmyspend.sqlite, reports/*.html   (local only)
+```
+
+## Why the work is in tools, not agents
+
+Heavy work (parsing, reconciliation, categorization, aggregation) is deterministic Python in one toolset. Agents and workflows
+call it and relay summaries, so numbers always come from code, never from a model. The only model call in the pipeline is the
+decision node in `tms-categorize`, which sees one cleaned merchant string at a time.
+
+## Data model (SQLite)
+
+`accounts`, `statements` (one row per loaded file, with SHA-256, period and the dates it covers), `transactions`
+(amount in cents, debit-positive; `txn_type`, `category`, `category_source`, `paid_by`, `beneficiary`, `reimbursement_status`,
+`claim_label`), `transfer_links` (bank transfers matched to card payments), `merchant_map` (answers by merchant, origin user or
+llm), `reimbursements` (amounts linked to payroll deposits).
+
+## Ingest
+
+Each parser identifies a statement by its content, extracts rows, and returns checks that must reconcile to the statement's
+own summary (previous balance plus rows equals new balance, credits equal payments plus credits, and so on). A file that fails is
+refused with the failing checks. Coverage is tracked per account and day, so reports can say which months are incomplete.
+
+## Categorization
+
+1. Merchant map (your answers, then decision-model answers at or above 0.8 confidence).
+2. Ordered regex rules in `config/rules.json`; a rule can also retype a row (deposit to income, own-account move to transfer).
+3. Otherwise uncategorized, and listed for review.
+
+Beneficiary (personal or household) follows each category's default. Reimbursable business-trip expenses are tagged only when you
+confirm them, are excluded from spend by default, and are repaid through a payroll deposit.
+
+## Reports
+
+`report.py` gathers rows, coverage, claims and data-quality facts into JSON and embeds it in a template. The page renders every
+chart and recalculates every filter (Me, Partner, Personal, Household, business expenses, income) in the browser, so one file
+works offline. The yearly template shares the monthly CSS and helper JS. Merchant lists group store variants by brand
+(`config/brands.json`) so refunds net against purchases.
+
+## SAM specifics
+
+- Agent and workflow YAML are templates (`*.yaml.tmpl`); `scripts/render_sam.py` fills in your project folder.
+- Workflows and decision nodes are Early Access. A map's item is `{{_map_item}}` and its output is an object keyed by item, which
+  `apply_merchant_decisions` unwraps.
+- `tms-analyst` is read-only by instruction; the toolset exposes all tools to any agent that lists it.
+
+## Not built
+
+Phase 2: a folder watcher that publishes an event to a Solace broker and triggers the workflow. A bake-off of the hosted
+decision model against a local model. Parsers for other issuers.

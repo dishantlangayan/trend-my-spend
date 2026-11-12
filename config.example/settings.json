@@ -1,0 +1,5 @@
+{
+  "_comment": "statements_dir may be relative to the project folder. payroll_regex (optional) is a regex matched against bank deposit descriptions so your pay is typed as income, for example your employer's name as it appears on the statement.",
+  "statements_dir": "statements",
+  "payroll_regex": ""
+}

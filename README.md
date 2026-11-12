@@ -1,0 +1,139 @@
+# TrendMySpend
+
+Personal spend analysis on [Solace Agent Mesh](https://solace.com/products/agent-mesh/) (SAM). You drop your monthly
+credit card and bank statements into a folder; TrendMySpend loads them into a local SQLite database, categorizes every
+transaction, tracks business expenses your employer will repay, and builds self-contained HTML reports (monthly and
+yearly) with a Me / Partner / household filter. You can also ask questions in chat ("what did we spend on dining in
+Q3?").
+
+**Your data never goes into this repository.** Statements, the database, your personal config and the generated
+reports stay on your machine and are git-ignored. The repository holds only code, templates and documentation, so
+anyone can run it on their own statements with their own rules.
+
+## What is in the box
+
+| Piece | What it does |
+|---|---|
+| Toolset `trendmyspend` (`sam/toolsets/trendmyspend`) | 22 Python tools: scan and load statements, categorize, reimbursements, reports, spend queries. All the real work happens here. |
+| Workflow `tms-analyze-statements` | Scan, load new files one at a time, match transfers, categorize with rules, then the decision model, then build the monthly and yearly reports. |
+| Workflow `tms-categorize` | Asks a hosted decision model to categorize merchants the rules could not place. Only the cleaned merchant name is sent, never an amount, date, name or account number. Answers below 0.8 confidence are not saved. |
+| Agent `tms-steward` | You talk to it to load statements, review uncategorized merchants, tag reimbursable trips and record repayments. |
+| Agent `tms-analyst` | You talk to it to ask spending questions and get reports. Read-only. |
+
+Statement formats supported today: TD Aeroplan Visa (PDF), Walmart Rewards Mastercard (PDF), TD chequing (PDF and the web
+CSV export), Home Depot Canada card issued by Citi (PDF; only purchase rows have been checked against a real
+statement). Other issuers need a parser, see [Adding a statement format](#adding-a-statement-format).
+
+## How a run works
+
+You are always the trigger; nothing watches the folder yet.
+
+1. Drop statement files in the `statements/` folder.
+2. In SAM, chat with **tms-steward**: "analyze all statements" (or "analyze the October statements").
+3. tms-steward hands the job to the **tms-analyze-statements** workflow and reports what happened: each file's outcome,
+   merchants the model was unsure about (you decide those), statement gaps by account and date, and the report files.
+4. Open `reports/monthly-YYYY-MM.html` and `reports/yearly-YYYY.html` in a browser.
+5. Chat with **tms-analyst** for questions: "compare September and October dining", "show the Zara purchases and refunds".
+
+Re-running is safe: a file is recognized by its content hash and never loaded twice, and a category you set by hand is
+never overwritten.
+
+## Set it up
+
+You need SAM Desktop with the `sam` CLI, Python 3.10+, and a decision model registered in SAM.
+
+```bash
+git clone <this repository> TrendMySpend && cd TrendMySpend
+
+# 1. Generate the agent and workflow YAML for your machine (they hold the absolute path to this folder)
+python3 scripts/render_sam.py
+
+# 2. Create your config (rules, categories, owners) and the database. Safe to repeat; never overwrites.
+#    Easiest is to deploy first (step 4) and ask tms-steward to run init_project; or copy config.example/ to config/.
+cp -R config.example config
+
+# 3. Register a decision model in SAM (modelType: decision) with the alias  tms-decision
+#    (the alias is set in sam/workflows/tms-categorize.yaml.tmpl under decision.model_alias)
+
+# 4. Deploy (from the sam/ folder). Do not pass --prune.
+cd sam && sam config plan -m manifest.yaml && sam config apply -m manifest.yaml
+```
+
+Then edit `config/` for yourself:
+
+- `config/owners.json`: who paid. Map a card's last four digits (for a shared card) or an account id to `me` or
+  `partner`, and rename the labels (`"labels": {"me": "Alex", "partner": "Sam"}`).
+- `config/accounts.json`: a bank CSV has no account number, so map its file name to an account id.
+- `config/settings.json`: `statements_dir` (default `statements`) and `payroll_regex`, a regex for your employer as it
+  appears on bank deposits so your pay is typed as income.
+- `config/rules.json`: ordered regex rules that categorize merchants (first match wins). Add rules yourself or ask
+  tms-steward to ("always treat X as Y").
+- `config/brands.json`: groups store-name variants (ZARA RIDEAU, ZARA.COM MONTREAL) into one brand in the reports so a
+  refund booked under another name still nets against its purchase. Reporting only; it never changes categories.
+
+### Try it with invented data first
+
+```bash
+python3 scripts/make_demo_data.py statements
+```
+
+This writes a fictional bank CSV. Add the two settings it prints (an account mapping and `payroll_regex`), deploy, and
+ask tms-steward to analyze the statements. It leaves two restaurants uncategorized on purpose so you can see the review
+step.
+
+## Your data and what leaves your machine
+
+- Local only, git-ignored: `statements/`, `data/` (SQLite), `config/`, `reports/`, and any `*.pdf` or `*.csv`.
+- The toolset reads and writes only inside your project folder.
+- The decision model sees only the cleaned merchant string (for example `CANADIAN TIRE #`).
+- The HTML reports embed your transactions in the page so filters work offline. Hiding income in a report is visual only;
+  the data is still in the file. Share a report only if you are happy to share its transactions.
+
+## Conventions worth knowing
+
+- Money is integer cents, debit-positive. Months are assigned by transaction date. Card payments and transfers between
+  your own accounts are not spending.
+- Categorization order: your merchant answers, then ordered rules, then uncategorized. Reimbursable business expenses
+  are tagged only when you confirm them, are left out of spend by default, and are tracked per claim until a payroll
+  deposit repays them.
+- Reports flag every month and account with missing statements. Totals for those months are understated, and the
+  reports and the analyst say so rather than hide it.
+
+## Adding a statement format
+
+A parser is one module in `sam/toolsets/trendmyspend/src/src/trendmyspend/parsers/` with `matches(first_page)`,
+`find_period(text)` and `parse(path)`, returning transactions plus checks that must reconcile to the statement's own
+totals (previous balance plus rows equals new balance). Register it in `parsers/registry.py`, and map its account to
+a person in `config/owners.json`. Use `homedepot_citi.py` as a compact example. A statement that does not reconcile is
+refused and reported, never loaded wrong.
+
+## Tests
+
+```bash
+pip install pdfplumber sam-tool-sdk
+PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 sam/tests/test_synthetic.py
+```
+
+`test_synthetic.py` runs the whole pipeline on invented data (load, categorize, refund netting, filters, reports,
+queries). Tests that need real statements are not in the repository.
+
+## Repository layout
+
+```
+README.md  CLAUDE.md  docs/ARCHITECTURE.md
+scripts/            render_sam.py (YAML for your machine), make_demo_data.py (fictional statements)
+config.example/     starter config; copy to config/ and edit
+sam/manifest.yaml   what `sam config apply` deploys
+sam/agents/         *.yaml.tmpl templates (rendered to *.yaml by scripts/render_sam.py)
+sam/workflows/      *.yaml.tmpl templates
+sam/toolsets/trendmyspend/src/   the Python toolset (parsers, categorization, reports, queries)
+sam/tests/          public synthetic test
+```
+
+## Status and limits
+
+Phase 1 (manual trigger) is built. Not built: a folder watcher that publishes an event to a Solace broker, a model
+bake-off, parsers for other issuers. SAM workflows and decision nodes are Early Access features and may change.
+Hardcoded starter rules reflect Canadian (Ontario) merchants; edit `config/rules.json` for yours.
+
+No license file is included yet; add one before inviting contributions.

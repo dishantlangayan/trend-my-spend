@@ -1,0 +1,4 @@
+{
+  "_comment": "A bank CSV export has no account number, so map its file name to an account id. Example: {\"filename_regex\": \"Account Activity\", \"account\": \"td_chequing_1234\"}.",
+  "csv_sources": []
+}

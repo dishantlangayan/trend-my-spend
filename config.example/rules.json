@@ -1,0 +1,747 @@
+{
+  "_comment": "Ordered; first match wins. match is a case-insensitive regex on the cleaned merchant string (set \"on\": \"description\" to test the raw description). Edit freely or use the add_category_rule tool.",
+  "rules": [
+    {
+      "match": "^WPS-",
+      "category": "Income",
+      "type": "income",
+      "note": "Wire payment received: counted as income, not as a refund."
+    },
+    {
+      "match": "^TAX REFUND",
+      "category": "Income",
+      "type": "income",
+      "note": "Income tax refund: counted as income, not as a refund."
+    },
+    {
+      "match": "TFR-TO",
+      "category": "Transfers",
+      "type": "transfer",
+      "note": "Transfer to another account of yours (savings, RRSP, TFSA): not spending."
+    },
+    {
+      "match": "CANADA LIFE",
+      "category": "Health & Personal Care"
+    },
+    {
+      "match": "SPOTIFY",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "NETFLIX",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "APPLE\\.COM/BILL",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "GOOGLE",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "EXPRESSVPN",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "MICROSOFT",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "AMAZON WEB SERV",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "PRIMEVIDEO",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "PRIME VIDEO",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "EPOCHTIMES",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "GLOBEANDMAI",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "DOORDASHDASHPASS",
+      "category": "Subscriptions & Digital"
+    },
+    {
+      "match": "HYDRO OTTAWA",
+      "category": "Utilities"
+    },
+    {
+      "match": "ENBRIDGE",
+      "category": "Utilities"
+    },
+    {
+      "match": "OTTAWA WATER",
+      "category": "Utilities"
+    },
+    {
+      "match": "ENERCARE",
+      "category": "Utilities"
+    },
+    {
+      "match": "\\bBELL CANADA\\b",
+      "category": "Utilities"
+    },
+    {
+      "match": "\\bFIDO\\b",
+      "category": "Utilities"
+    },
+    {
+      "match": "VIRGIN PLUS",
+      "category": "Utilities"
+    },
+    {
+      "match": "AVIVA",
+      "category": "Insurance"
+    },
+    {
+      "match": "MB FINANCIAL",
+      "category": "Transportation"
+    },
+    {
+      "match": "OTTAWA TAXES",
+      "category": "Mortgage & Loans"
+    },
+    {
+      "match": "EXPEDIA",
+      "category": "Travel"
+    },
+    {
+      "match": "FAIRMONT",
+      "category": "Travel"
+    },
+    {
+      "match": "CITIZENM",
+      "category": "Travel"
+    },
+    {
+      "match": "UKVI",
+      "category": "Travel"
+    },
+    {
+      "match": "\\bESSO\\b",
+      "category": "Transportation"
+    },
+    {
+      "match": "CIRCLE K",
+      "category": "Transportation"
+    },
+    {
+      "match": "PETRO-CANADA",
+      "category": "Transportation"
+    },
+    {
+      "match": "ULTRAMAR",
+      "category": "Transportation"
+    },
+    {
+      "match": "^SHELL\\b",
+      "category": "Transportation"
+    },
+    {
+      "match": "UBERTRIP",
+      "category": "Transportation"
+    },
+    {
+      "match": "CAR PARK",
+      "category": "Transportation"
+    },
+    {
+      "match": "IMPARK",
+      "category": "Transportation"
+    },
+    {
+      "match": "^RIDEAU - LOT",
+      "category": "Transportation"
+    },
+    {
+      "match": "\\b407 ETR",
+      "category": "Transportation"
+    },
+    {
+      "match": "DRIVETEST",
+      "category": "Transportation"
+    },
+    {
+      "match": "MR\\.? LUBE",
+      "category": "Transportation"
+    },
+    {
+      "match": "CAR WASH",
+      "category": "Transportation"
+    },
+    {
+      "match": "AIR-SERV",
+      "category": "Transportation"
+    },
+    {
+      "match": "TAXI",
+      "category": "Transportation"
+    },
+    {
+      "match": "\\bTFL\\b",
+      "category": "Transportation"
+    },
+    {
+      "match": "HEATHROWEXPRESS",
+      "category": "Transportation"
+    },
+    {
+      "match": "VIA RAIL",
+      "category": "Transportation"
+    },
+    {
+      "match": "GREEN FRESH",
+      "category": "Groceries"
+    },
+    {
+      "match": "FOOD BASICS",
+      "category": "Groceries"
+    },
+    {
+      "match": "\\bT[ &]*T SUPERMARKET",
+      "category": "Groceries"
+    },
+    {
+      "match": "^METRO\\b",
+      "category": "Groceries"
+    },
+    {
+      "match": "FARM BOY",
+      "category": "Groceries"
+    },
+    {
+      "match": "\\bRCSS\\b",
+      "category": "Groceries"
+    },
+    {
+      "match": "FRESHCO",
+      "category": "Groceries"
+    },
+    {
+      "match": "INDIAN SUPE",
+      "category": "Groceries"
+    },
+    {
+      "match": "INSTACART",
+      "category": "Groceries"
+    },
+    {
+      "match": "SEOUL MART",
+      "category": "Groceries"
+    },
+    {
+      "match": "NEEDHAMS MARKET",
+      "category": "Groceries"
+    },
+    {
+      "match": "FORTUNE FARMS",
+      "category": "Groceries"
+    },
+    {
+      "match": "HEALTHY PLANET",
+      "category": "Groceries"
+    },
+    {
+      "match": "COBS BREAD",
+      "category": "Groceries"
+    },
+    {
+      "match": "MACS CONVENIENC",
+      "category": "Groceries"
+    },
+    {
+      "match": "TIM HORTONS",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "HAPPY LAMB",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "GYUBEE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "UBEREATS",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "MCDONALD",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "CHILLI POINT",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "JIMMY THE GREEK",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "BINGO RICEBAR",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "PHO BO",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "ALIRANG",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "WILLY'S PIZZA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "THAILICIOUS",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "SBARRO",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "KRISPY KREME",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "^TST-",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "FIVE GUYS",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "^KFC",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "JOLLIBEE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "TASTY GREEK",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "SAMMI SOUPE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "^RESTO\\b",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "POPEYES",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "MARKIES",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "BURRITO GRINGO",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "AROUND THE BLOC",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "AMAYA EXPRESS",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "STARBUCKS",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "SMOKIN",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "SMOKE 'N' ROTI",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "SHERPA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "SHAWARMA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "3 BROTHERS SHAW",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "ST\\. LOUIS BAR",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "PRET A MANGER",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "PATISSERIE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "MOXIES",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "KANZAN",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "KABALEN",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "JEFF HOLLY",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "HARINA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "GONG CHA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "FRESH FRUIT TEA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "EGGSPECTATION",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "DOORDASH",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "DESI TADKA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "CHEZ LAM",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "CHATIME",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "CHASKA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "CHOCOMYTH",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "CAMP FORTUNE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "CALABOGIE BREW",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "AUTHENTIC VIETN",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "^A W\\b",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "TAPRI CHAI",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "SUMUP BOMBAY",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "SUNDAY PADELLA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "NANAS CAFE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "JUMA JUBILEE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "LOEUFRIER",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "LAI NING",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "WINNERS/HOMESEN",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "HOMESENSE",
+      "category": "Home & Furnishings"
+    },
+    {
+      "match": "HOMEDEPOT",
+      "category": "Home & Furnishings"
+    },
+    {
+      "match": "HOME ?DEPOT",
+      "category": "Home & Furnishings"
+    },
+    {
+      "match": "\\bIKEA\\b",
+      "category": "Home & Furnishings"
+    },
+    {
+      "match": "\\bRONA\\b",
+      "category": "Home & Furnishings"
+    },
+    {
+      "match": "ZARA",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "MARSHALLS",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "\\bWINNERS\\b",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "CALVIN KLEIN",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "BOUCLAIR",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "URBAN PLANET",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "ARDENE",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "OLD NAVY",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "AMERICAN EAGLE",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "UNIQLO",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "TOMMY HILFIGER",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "LA VIE EN ROSE",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "MAISON SIMONS",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "LOVISA",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "EDIKTED",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "FREEPEOPLE",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "BELLROY",
+      "category": "Clothing & Accessories"
+    },
+    {
+      "match": "SHOPPERS DRUG",
+      "category": "Health & Personal Care"
+    },
+    {
+      "match": "PHARMAPRIX",
+      "category": "Health & Personal Care"
+    },
+    {
+      "match": "\\bBOOTS\\b",
+      "category": "Health & Personal Care"
+    },
+    {
+      "match": "DENTAL",
+      "category": "Health & Personal Care"
+    },
+    {
+      "match": "LENSCRAFTERS",
+      "category": "Health & Personal Care"
+    },
+    {
+      "match": "SEPHORA",
+      "category": "Health & Personal Care"
+    },
+    {
+      "match": "BODY SHOP",
+      "category": "Health & Personal Care"
+    },
+    {
+      "match": "BATH BODY",
+      "category": "Health & Personal Care"
+    },
+    {
+      "match": "DOLLARAMA",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "GIANT TIGER",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "DOLLAR TREE",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "^AMAZON",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "STAPLES",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "CHAPTERS",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "WALMART",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "WAL-MART",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "\\bWMT\\b",
+      "category": "Shopping (General)"
+    },
+    {
+      "match": "PLAYSTATION",
+      "category": "Entertainment & Sports"
+    },
+    {
+      "match": "PRO HOCKE",
+      "category": "Entertainment & Sports"
+    },
+    {
+      "match": "TRUE NORTH HOCKEY",
+      "category": "Entertainment & Sports"
+    },
+    {
+      "match": "CENTRE BELL",
+      "category": "Entertainment & Sports"
+    },
+    {
+      "match": "CENTREPOINTE",
+      "category": "Entertainment & Sports"
+    },
+    {
+      "match": "SPORT CHE",
+      "category": "Entertainment & Sports"
+    },
+    {
+      "match": "NON-TD ATM",
+      "category": "Other"
+    },
+    {
+      "match": "RESTAU",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "KITCH",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "PIZZA",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "CAFE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "BAKE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "GRILL",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "NOODLE",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "SUSHI",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "\\bTHAI\\b",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "\\bPHO\\b",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "BBQ",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "BISTRO",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "DINER",
+      "category": "Dining & Takeout"
+    },
+    {
+      "match": "EATERY",
+      "category": "Dining & Takeout"
+    }
+  ]
+}

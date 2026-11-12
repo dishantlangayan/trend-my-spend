@@ -1,0 +1,87 @@
+[
+  {
+    "name": "Groceries",
+    "group": "spend",
+    "household_default": true
+  },
+  {
+    "name": "Dining & Takeout",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Transportation",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Travel",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Clothing & Accessories",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Shopping (General)",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Home & Furnishings",
+    "group": "spend",
+    "household_default": true
+  },
+  {
+    "name": "Utilities",
+    "group": "spend",
+    "household_default": true
+  },
+  {
+    "name": "Mortgage & Loans",
+    "group": "spend",
+    "household_default": true
+  },
+  {
+    "name": "Insurance",
+    "group": "spend",
+    "household_default": true
+  },
+  {
+    "name": "Health & Personal Care",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Subscriptions & Digital",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Entertainment & Sports",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Fees & Interest",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Other",
+    "group": "spend",
+    "household_default": false
+  },
+  {
+    "name": "Income",
+    "group": "non_spend",
+    "household_default": false
+  },
+  {
+    "name": "Transfers",
+    "group": "non_spend",
+    "household_default": false
+  }
+]

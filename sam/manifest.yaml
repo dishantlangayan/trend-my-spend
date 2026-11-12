@@ -1,0 +1,14 @@
+kind: manifest
+name: trendmyspend
+description: TrendMySpend - personal spend analysis on Solace Agent Mesh.
+target:
+  name: desktop
+resources:
+  toolsets:
+    - trendmyspend
+  workflows:
+    - tms-categorize
+    - tms-analyze-statements
+  agents:
+    - tms-steward
+    - tms-analyst

@@ -1,0 +1,274 @@
+"""SQLite store. Money is integer cents, debit-positive. Ingestion is idempotent per file (SHA-256)."""
+import collections
+import datetime as dt
+import json
+import os
+import re
+import sqlite3
+from decimal import Decimal, ROUND_HALF_UP
+
+from .classify import classify, normalize_merchant, BANK_TO_CARD
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts(
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, issuer TEXT, default_paid_by TEXT NOT NULL DEFAULT 'me');
+CREATE TABLE IF NOT EXISTS statements(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id TEXT NOT NULL REFERENCES accounts(id),
+  source TEXT NOT NULL, format TEXT NOT NULL, filename TEXT NOT NULL, sha256 TEXT NOT NULL UNIQUE,
+  period_start TEXT NOT NULL, period_end TEXT NOT NULL, cover_start TEXT NOT NULL,
+  opening_cents INTEGER, closing_cents INTEGER, row_count INTEGER NOT NULL,
+  ingested_at TEXT NOT NULL, notes TEXT);
+CREATE TABLE IF NOT EXISTS transactions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  statement_id INTEGER NOT NULL REFERENCES statements(id) ON DELETE CASCADE,
+  account_id TEXT NOT NULL REFERENCES accounts(id),
+  seq INTEGER NOT NULL, txn_date TEXT NOT NULL, post_date TEXT,
+  description_raw TEXT NOT NULL, merchant_norm TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL, currency TEXT NOT NULL DEFAULT 'CAD',
+  fx_currency TEXT, fx_amount_cents INTEGER, fx_rate TEXT,
+  cardholder TEXT, card_last4 TEXT,
+  paid_by TEXT NOT NULL DEFAULT 'me', beneficiary TEXT NOT NULL DEFAULT 'personal',
+  txn_type TEXT NOT NULL,
+  category TEXT, category_source TEXT, confidence REAL,
+  needs_review INTEGER NOT NULL DEFAULT 0, review_reason TEXT,
+  reimbursement_status TEXT NOT NULL DEFAULT 'none', claim_label TEXT,
+  UNIQUE(statement_id, seq));
+CREATE INDEX IF NOT EXISTS idx_txn_date ON transactions(txn_date);
+CREATE INDEX IF NOT EXISTS idx_txn_acct_date ON transactions(account_id, txn_date);
+CREATE TABLE IF NOT EXISTS reimbursements(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, claim_label TEXT NOT NULL,
+  deposit_txn_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT,
+  amount_cents INTEGER NOT NULL, recorded_at TEXT NOT NULL, note TEXT);
+CREATE INDEX IF NOT EXISTS idx_reimb_claim ON reimbursements(claim_label);
+CREATE TABLE IF NOT EXISTS merchant_map(
+  merchant_norm TEXT PRIMARY KEY, category TEXT NOT NULL, origin TEXT NOT NULL DEFAULT 'user', created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS transfer_links(
+  bank_txn_id INTEGER PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,
+  card_txn_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE CASCADE);
+"""
+
+LINK_REASONS = ("transfer to a card with no matching card payment (is that card's statement loaded?)",
+                "card payment with no matching bank transfer (paid from another account?)")
+
+
+def connect(path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    con = sqlite3.connect(path, timeout=10)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    con.executescript(SCHEMA)
+    return con
+
+
+def cents(d):
+    return int((Decimal(d) * 100).to_integral_value(ROUND_HALF_UP))
+
+
+def _iso(d):
+    return d.isoformat() if d else None
+
+
+def _cover_start(fmt, period_start):
+    # a TD bank statement's opening balance is the END of its first day, so that day belongs to the previous statement
+    return period_start + dt.timedelta(days=1) if fmt == "td_bank_pdf" else period_start
+
+
+def _norm(desc):
+    return " ".join(desc.upper().split())
+
+
+def compare_rows(a, b, day_tolerance=2):
+    """a, b: lists of (iso_date, description, cents). Exact matches first, then same text+amount within a few days."""
+    ca = collections.Counter((d, _norm(x), c) for d, x, c in a)
+    cb = collections.Counter((d, _norm(x), c) for d, x, c in b)
+    exact = sum((ca & cb).values())
+    left_a, left_b = list((ca - cb).elements()), list((cb - ca).elements())
+    tol, used = 0, set()
+    for ra in list(left_a):
+        for j, rb in enumerate(left_b):
+            if j in used or ra[1] != rb[1] or ra[2] != rb[2]:
+                continue
+            if abs((dt.date.fromisoformat(ra[0]) - dt.date.fromisoformat(rb[0])).days) <= day_tolerance:
+                used.add(j); tol += 1; left_a.remove(ra); break
+    left_b = [r for j, r in enumerate(left_b) if j not in used]
+    return {"matched_exact": exact, "matched_within_days": tol,
+            "only_in_new": len(left_a), "only_in_existing": len(left_b),
+            "examples_only_in_new": left_a[:3], "examples_only_in_existing": left_b[:3]}
+
+
+def _ensure_account(con, parsed, owners):
+    con.execute("INSERT OR IGNORE INTO accounts(id, kind, issuer, default_paid_by) VALUES (?,?,?,?)",
+                (parsed["account"], parsed["kind"], parsed["format"].split("_")[0],
+                 owners.get("account_default", {}).get(parsed["account"], "me")))
+
+
+def _pdf_cover_ranges(con, account_id):
+    return [(dt.date.fromisoformat(r["cover_start"]), dt.date.fromisoformat(r["period_end"]))
+            for r in con.execute("SELECT cover_start, period_end FROM statements WHERE account_id=? AND source='pdf'", (account_id,))]
+
+
+def ingest(con, parsed, sha, filename, owners, categories, today, force=False, settings=None):
+    existing = con.execute("SELECT id FROM statements WHERE sha256=?", (sha,)).fetchone()
+    if existing and not force:
+        return {"outcome": "skipped", "reason": "already ingested", "statement_id": existing["id"]}
+    bad = [c for c in parsed["checks"] if not c.ok]
+    checks = [{"name": c.name, "expected": str(c.expected), "actual": str(c.actual), "ok": c.ok} for c in parsed["checks"]]
+    if bad:
+        return {"outcome": "failed_reconciliation", "checks": checks,
+                "reason": "parsed rows do not reconcile to the statement's own totals; nothing was loaded"}
+    fmt, acct = parsed["format"], parsed["account"]
+    source = "csv" if fmt == "td_bank_csv" else "pdf"
+    start, end = parsed["period"]
+    cover = _cover_start(fmt, start)
+    hh_cats = {c["name"] for c in categories if c.get("household_default")}
+    with con:
+        if existing:
+            con.execute("DELETE FROM statements WHERE id=?", (existing["id"],))
+        _ensure_account(con, parsed, owners)
+        txns = parsed["txns"]
+        if source == "csv":
+            con.execute("DELETE FROM statements WHERE account_id=? AND source='csv'", (acct,))  # newer export replaces older
+            ranges = _pdf_cover_ranges(con, acct)
+            keep = [t for t in txns if not any(a <= t.txn_date <= b for a, b in ranges)]
+            pdf_rows = []
+            for a, b in ranges:
+                pdf_rows += [(r["txn_date"], r["description_raw"], r["amount_cents"]) for r in con.execute(
+                    "SELECT t.txn_date, t.description_raw, t.amount_cents FROM transactions t JOIN statements s ON s.id=t.statement_id "
+                    "WHERE t.account_id=? AND s.source='pdf' AND t.txn_date BETWEEN ? AND ?", (acct, _iso(a), _iso(b)))]
+            csv_in_ranges = [t for t in txns if any(a <= t.txn_date <= b for a, b in ranges)]
+            overlap = compare_rows([(_iso(t.txn_date), t.description, cents(t.amount)) for t in csv_in_ranges], pdf_rows) if csv_in_ranges else None
+            skipped = len(txns) - len(keep)
+        else:
+            old = [r["id"] for r in con.execute(
+                "SELECT t.id FROM transactions t JOIN statements s ON s.id=t.statement_id "
+                "WHERE t.account_id=? AND s.source='csv' AND t.txn_date BETWEEN ? AND ?", (acct, _iso(cover), _iso(end)))]
+            old_rows = []
+            for i in range(0, len(old), 500):
+                chunk = old[i:i + 500]
+                old_rows += [(r["txn_date"], r["description_raw"], r["amount_cents"]) for r in con.execute(
+                    "SELECT txn_date, description_raw, amount_cents FROM transactions WHERE id IN (%s)" % ",".join("?" * len(chunk)), chunk)]
+            overlap = compare_rows([(_iso(t.txn_date), t.description, cents(t.amount)) for t in txns], old_rows) if old_rows else None
+            for i in range(0, len(old), 500):
+                chunk = old[i:i + 500]
+                con.execute("DELETE FROM transactions WHERE id IN (%s)" % ",".join("?" * len(chunk)), chunk)
+            keep, skipped = txns, 0
+        notes = {"checks": checks, "overlap_with_other_source": overlap, "rows_in_file": len(txns), "rows_skipped_covered_by_pdf": skipped}
+        cur = con.execute(
+            "INSERT INTO statements(account_id, source, format, filename, sha256, period_start, period_end, cover_start,"
+            " opening_cents, closing_cents, row_count, ingested_at, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (acct, source, fmt, filename, sha, _iso(start), _iso(end), _iso(cover), cents(parsed["opening"]),
+             cents(parsed["closing"]), len(keep), dt.datetime.now().isoformat(timespec="seconds"), json.dumps(notes)))
+        sid = cur.lastrowid
+        by_type = collections.Counter()
+        for n, t in enumerate(keep):
+            ttype, info = classify(parsed["kind"], t.description, t.amount, (settings or {}).get("payroll_regex"))
+            preset = info.get("preset_category")
+            reason = info.get("review_reason")
+            if t.txn_date > today and not reason:
+                reason = "future-dated row (after the import date): pending or suspect"
+            paid_by = owners.get("card_last4", {}).get(t.card_last4) or owners.get("account_default", {}).get(acct, "me")
+            con.execute(
+                "INSERT INTO transactions(statement_id, account_id, seq, txn_date, post_date, description_raw, merchant_norm,"
+                " amount_cents, fx_currency, fx_amount_cents, fx_rate, cardholder, card_last4, paid_by, beneficiary, txn_type,"
+                " category, category_source, needs_review, review_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (sid, acct, n, _iso(t.txn_date), _iso(t.post_date), t.description, normalize_merchant(t.description),
+                 cents(t.amount), t.fx_currency, cents(t.fx_amount) if t.fx_amount is not None else None,
+                 str(t.fx_rate) if t.fx_rate is not None else None, t.cardholder, t.card_last4, paid_by,
+                 "household" if preset in hh_cats else "personal", ttype, preset, "rule" if preset else None,
+                 1 if reason else 0, reason))
+            by_type[ttype] += 1
+    return {"outcome": "ingested", "statement_id": sid, "account": acct, "format": fmt, "source": source,
+            "period": [_iso(start), _iso(end)], "rows_in_file": len(txns), "rows_inserted": len(keep),
+            "rows_skipped_covered_by_pdf": skipped, "overlap_with_other_source": overlap,
+            "by_type": dict(by_type), "checks": checks}
+
+
+def match_transfers(con):
+    """Pair each bank transfer-to-card with the card-side payment (same amount, within 3 days)."""
+    with con:
+        con.execute("DELETE FROM transfer_links")
+        con.execute("UPDATE transactions SET needs_review=0, review_reason=NULL WHERE review_reason IN (?,?)", LINK_REASONS)
+        banks = [r for r in con.execute(
+            "SELECT t.id, t.txn_date, t.amount_cents, t.description_raw FROM transactions t JOIN accounts a ON a.id=t.account_id "
+            "WHERE a.kind='chequing' AND t.txn_type='transfer' AND t.amount_cents>0 ORDER BY t.txn_date, t.id")
+            if BANK_TO_CARD.search(r["description_raw"])]
+        cards = list(con.execute("SELECT id, txn_date, amount_cents FROM transactions WHERE txn_type='card_payment' ORDER BY txn_date, id"))
+        used, links = set(), []
+        for b in banks:
+            best = None
+            for c in cards:
+                if c["id"] in used or c["amount_cents"] != -b["amount_cents"]:
+                    continue
+                dd = abs((dt.date.fromisoformat(c["txn_date"]) - dt.date.fromisoformat(b["txn_date"])).days)
+                if dd <= 3 and (best is None or dd < best[0]):
+                    best = (dd, c["id"])
+            if best:
+                used.add(best[1]); links.append((b["id"], best[1]))
+        con.executemany("INSERT INTO transfer_links(bank_txn_id, card_txn_id) VALUES (?,?)", links)
+        def covered(kind, iso):
+            return con.execute(
+                "SELECT 1 FROM statements s JOIN accounts a ON a.id=s.account_id WHERE a.kind=? AND ? BETWEEN s.cover_start AND s.period_end LIMIT 1",
+                (kind, iso)).fetchone() is not None
+        linked_b = {x for x, _ in links}
+        pending = 0
+        for b in banks:
+            if b["id"] in linked_b:
+                continue
+            if covered("credit_card", b["txn_date"]):   # a card statement spans this date, yet no payment appears on it
+                con.execute("UPDATE transactions SET needs_review=1, review_reason=? WHERE id=?", (LINK_REASONS[0], b["id"]))
+            else:                                       # no card statement loaded for this date yet: nothing to match against
+                pending += 1
+        for c in cards:
+            if c["id"] not in used and covered("chequing", c["txn_date"]):
+                con.execute("UPDATE transactions SET needs_review=1, review_reason=? WHERE id=?", (LINK_REASONS[1], c["id"]))
+    return {"bank_transfers": len(banks), "card_payments": len(cards), "linked": len(links),
+            "pending_no_card_statement_loaded": pending,
+            "unmatched_bank_transfers": len(banks) - len(links) - pending,
+            "unmatched_card_payments": len(cards) - len(used)}
+
+
+def _month_bounds(month):
+    y, m = int(month[:4]), int(month[5:7])
+    first = dt.date(y, m, 1)
+    last = (dt.date(y + (m == 12), (m % 12) + 1, 1) - dt.timedelta(days=1))
+    return first, last
+
+
+def coverage(con, month, today):
+    """Which days of `month` does each account have statement data for?"""
+    first, last = _month_bounds(month)
+    need_end = min(last, today)
+    out = []
+    for acc in con.execute("SELECT id, kind FROM accounts ORDER BY id"):
+        ranges = sorted((dt.date.fromisoformat(r["cover_start"]), dt.date.fromisoformat(r["period_end"]))
+                        for r in con.execute("SELECT cover_start, period_end FROM statements WHERE account_id=?", (acc["id"],)))
+        days = set()
+        for a, b in ranges:
+            d = max(a, first)
+            while d <= min(b, last):
+                days.add(d); d += dt.timedelta(days=1)
+        gaps, d, gap_start = [], first, None
+        while d <= need_end:
+            if d not in days and gap_start is None:
+                gap_start = d
+            if d in days and gap_start is not None:
+                gaps.append([_iso(gap_start), _iso(d - dt.timedelta(days=1))]); gap_start = None
+            d += dt.timedelta(days=1)
+        if gap_start is not None:
+            gaps.append([_iso(gap_start), _iso(need_end)])
+        out.append({"account": acc["id"], "kind": acc["kind"], "days_covered": len(days),
+                    "days_in_month": (last - first).days + 1, "complete_so_far": not gaps,
+                    "data_through": _iso(max((b for _, b in ranges), default=None)), "gaps": gaps})
+    return {"month": month, "month_over": last <= today, "complete": all(a["complete_so_far"] for a in out) and bool(out), "accounts": out}
+
+
+def summary(con):
+    q = lambda s, *a: [dict(r) for r in con.execute(s, a)]
+    return {
+        "statements": q("SELECT id, account_id, source, format, filename, period_start, period_end, row_count FROM statements ORDER BY account_id, period_start"),
+        "rows_by_account_type": q("SELECT account_id, txn_type, COUNT(*) n, SUM(amount_cents) cents FROM transactions GROUP BY account_id, txn_type ORDER BY account_id, txn_type"),
+        "date_range": q("SELECT MIN(txn_date) first, MAX(txn_date) last, COUNT(*) rows FROM transactions")[0],
+        "needs_review": q("SELECT review_reason, COUNT(*) n FROM transactions WHERE needs_review=1 GROUP BY review_reason"),
+        "transfer_links": con.execute("SELECT COUNT(*) FROM transfer_links").fetchone()[0],
+    }

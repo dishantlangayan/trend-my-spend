@@ -1,0 +1,145 @@
+{
+  "_comment": "Report grouping only (never changes categories). First match wins; match is a case-insensitive regex on the cleaned merchant string.",
+  "brands": [
+    {
+      "match": "^ZARA",
+      "name": "Zara"
+    },
+    {
+      "match": "^BELLROY",
+      "name": "Bellroy"
+    },
+    {
+      "match": "^IKEA",
+      "name": "IKEA"
+    },
+    {
+      "match": "^MARSHALLS",
+      "name": "Marshalls"
+    },
+    {
+      "match": "^OLD NAVY",
+      "name": "Old Navy"
+    },
+    {
+      "match": "^RONA\\b",
+      "name": "Rona"
+    },
+    {
+      "match": "^WINNERS/HOMESEN",
+      "name": "Winners / HomeSense"
+    },
+    {
+      "match": "^WINNERS",
+      "name": "Winners"
+    },
+    {
+      "match": "^HOMESENSE",
+      "name": "HomeSense"
+    },
+    {
+      "match": "HOME ?DEPOT",
+      "name": "Home Depot"
+    },
+    {
+      "match": "^CANADIAN TIRE",
+      "name": "Canadian Tire"
+    },
+    {
+      "match": "^MCDONALD",
+      "name": "McDonald's"
+    },
+    {
+      "match": "UBEREATS",
+      "name": "Uber Eats"
+    },
+    {
+      "match": "UBERTRIP|UBERPAYMENT",
+      "name": "Uber rides"
+    },
+    {
+      "match": "^AMAZON WEB",
+      "name": "Amazon Web Services"
+    },
+    {
+      "match": "^AMAZON",
+      "name": "Amazon"
+    },
+    {
+      "match": "^GREEN FRESH",
+      "name": "Green Fresh"
+    },
+    {
+      "match": "^T[ &]*T SUPERMARKET",
+      "name": "T&T Supermarket"
+    },
+    {
+      "match": "^FOOD BASICS",
+      "name": "Food Basics"
+    },
+    {
+      "match": "^FRESHCO",
+      "name": "FreshCo"
+    },
+    {
+      "match": "^METRO\\b",
+      "name": "Metro"
+    },
+    {
+      "match": "^FARM BOY",
+      "name": "Farm Boy"
+    },
+    {
+      "match": "^A W\\b",
+      "name": "A&W"
+    },
+    {
+      "match": "^SEPHORA",
+      "name": "Sephora"
+    },
+    {
+      "match": "^GIANT TIGER",
+      "name": "Giant Tiger"
+    },
+    {
+      "match": "^DOLLAR TREE",
+      "name": "Dollar Tree"
+    },
+    {
+      "match": "^STARBUCKS",
+      "name": "Starbucks"
+    },
+    {
+      "match": "\\bESSO\\b",
+      "name": "Esso"
+    },
+    {
+      "match": "^PETRO-CANADA",
+      "name": "Petro-Canada"
+    },
+    {
+      "match": "^TFL\\b",
+      "name": "TfL"
+    },
+    {
+      "match": "^VIA RAIL",
+      "name": "VIA Rail"
+    },
+    {
+      "match": "^CALVIN KLEIN",
+      "name": "Calvin Klein"
+    },
+    {
+      "match": "^BOOTS\\b",
+      "name": "Boots"
+    },
+    {
+      "match": "^SHOPPERS DRUG",
+      "name": "Shoppers Drug Mart"
+    },
+    {
+      "match": "^TIM HORTONS",
+      "name": "Tim Hortons"
+    }
+  ]
+}

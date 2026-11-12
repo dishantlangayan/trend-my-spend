@@ -1,0 +1,33 @@
+# Financial data never goes into git. Statements, the database, personal config and reports stay local.
+statements/
+Sample Statements/
+data/
+config/
+reports/
+*.sqlite
+*.sqlite-journal
+*.pdf
+*.csv
+*.xlsx
+Claude outputs/
+
+# Local-only working material
+docs/PLAN.md
+spike/
+prototypes/
+sam/tests/private/
+
+# Generated for your machine (they hold an absolute path); regenerate with scripts/render_sam.py
+sam/agents/*.yaml
+sam/workflows/*.yaml
+
+# Installed SAM authoring skills (install with: sam ai-assistance skill install --target claude)
+.claude/skills/
+
+# Build output and caches
+**/.sam-cache/
+**/dist/
+**/__pycache__/
+*.pyc
+.venv/
+.DS_Store

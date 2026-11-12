@@ -1,0 +1,84 @@
+# Categorizes merchants the rules could not place, using the hosted decision model (Early Access).
+# Privacy: the decision model receives ONLY the cleaned merchant string (for example "CANADIAN TIRE #"),
+# never an amount, a date, a name or an account number. Answers below min_confidence, and "Unsure",
+# are not saved; they come back in the result for the user to decide.
+# Keep the criteria below in step with config/categories.json (the option names must match exactly).
+# model_alias must be the alias of the decision model registered in SAM (modelType: decision).
+kind: workflow
+name: tms-categorize
+description: Categorizes unclassified merchants with the hosted decision model, saves confident answers to the merchant map, and returns the rest for review.
+spec:
+  appConfig:
+    description: TrendMySpend - decision-model categorization of unclassified merchants.
+    version: "0.1.0"
+    input_schema:
+      type: object
+      properties:
+        limit:
+          type: integer
+          description: Maximum number of unclassified merchants to classify in this run (default 50, at most 100).
+    skills:
+      - id: categorize_merchants
+        name: Categorize merchants
+        description: Classifies merchants that no rule could categorize with the decision model, saves confident answers, and returns low-confidence ones for review.
+    toolsets:
+      - trendmyspend
+    decision:
+      model_alias: tms-decision
+    output_mapping:
+      result: "{{apply.output}}"
+    nodes:
+      - id: list
+        type: tool
+        tool_name: trendmyspend__list_unclassified_merchants
+        input:
+          project_dir: __PROJECT_DIR__
+          limit: "{{workflow.input.limit}}"
+
+      - id: classify_all
+        type: map
+        depends_on: [list]
+        node: classify_one
+        items: "{{list.output.merchant_names}}"
+        concurrency_limit: 5
+        max_items: 100
+
+      - id: classify_one
+        type: decision
+        input:
+          merchant: "{{_map_item}}"
+        questions:
+          category:
+            type: choice
+            instructions: >-
+              The input is a cleaned merchant name taken from a Canadian household's credit card or bank statement
+              (mostly Ontario, sometimes travel abroad). Pick the one spending category that best fits what this
+              business sells. If you cannot tell what the business is, choose Unsure instead of guessing.
+            criteria:
+              "Groceries": "Supermarkets, grocery and food stores, bakeries selling bread to take home, convenience stores"
+              "Dining & Takeout": "Restaurants, cafes, bars, fast food, food delivery, bubble tea, catering"
+              "Transportation": "Fuel, parking, taxis and ride sharing, transit, tolls, car repair, car wash, car lease or financing"
+              "Travel": "Hotels, flights, booking sites, visas and travel fees, airport and tourist services"
+              "Clothing & Accessories": "Clothing, shoes, bags, jewellery and fashion retail"
+              "Shopping (General)": "General merchandise, department and dollar stores, online marketplaces, stationery, books, electronics"
+              "Home & Furnishings": "Furniture, home improvement, hardware, appliances, decor, garden"
+              "Utilities": "Electricity, gas, water, internet, phone and cable bills, equipment rental for the home"
+              "Mortgage & Loans": "Mortgage, property tax, loans and credit payments"
+              "Insurance": "Home, auto, life and health insurance premiums"
+              "Health & Personal Care": "Pharmacies, doctors, dentists, optical, beauty, cosmetics, salons, spas"
+              "Subscriptions & Digital": "Streaming, software, apps, cloud services, VPN, digital memberships, news subscriptions"
+              "Entertainment & Sports": "Events, concerts, cinemas, sports gear and leagues, gyms, games, theatres, recreation"
+              "Fees & Interest": "Bank fees, service charges, interest, foreign exchange fees"
+              "Other": "A clearly identified business that fits none of the other categories, cash withdrawals"
+              "Unsure": "The merchant name is too short, truncated or ambiguous to tell what the business is"
+        on_provider_error: fail
+
+      - id: apply
+        type: tool
+        tool_name: trendmyspend__apply_merchant_decisions
+        depends_on: [classify_all]
+        input:
+          project_dir: __PROJECT_DIR__
+          merchants: "{{list.output.merchant_names}}"
+          decisions: "{{classify_all.output}}"
+          min_confidence: 0.8

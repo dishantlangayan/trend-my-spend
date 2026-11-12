@@ -1,0 +1,101 @@
+# End to end: find new statements, load them, match transfers, categorize (rules, then the decision model for
+# what rules could not place), and build the monthly and yearly reports. Safe to repeat: files already loaded are
+# skipped (matched by content hash) and categorization never overwrites a manual answer.
+# What it cannot do by itself, and returns for a person: merchants the decision model was unsure about
+# (categorization.result.needs_review), statements that failed reconciliation, files it does not recognize,
+# and gaps in statement coverage. Reimbursable business expenses are tagged in conversation with tms-steward.
+# Privacy: the only thing sent to the decision model (through the nested tms-categorize workflow) is the cleaned
+# merchant string.
+kind: workflow
+name: tms-analyze-statements
+description: Loads all new statements from the statements folder, categorizes everything, and builds the monthly and yearly HTML reports. Returns what loaded, what was skipped or failed, and what needs a decision.
+spec:
+  appConfig:
+    description: TrendMySpend - analyze statements end to end (ingest, categorize, report).
+    version: "0.1.0"
+    input_schema:
+      type: object
+      properties:
+        month:
+          type: string
+          description: Optional YYYY-MM. Only statements overlapping this month are loaded, and the monthly report is for this month. Leave out to load everything and report on the latest finished month.
+        year:
+          type: integer
+          description: Optional four-digit year for the yearly report. Leave out to use the year of the latest finished month with data.
+    skills:
+      - id: analyze_statements
+        name: Analyze statements
+        description: Loads every new credit card and bank statement from the statements folder, categorizes all transactions, and builds the monthly and yearly reports, for everything or one month.
+    toolsets:
+      - trendmyspend
+    output_mapping:
+      statements_folder: "{{scan.output.statements_dir}}"
+      already_loaded: "{{scan.output.already_ingested}}"
+      unrecognized_files: "{{scan.output.unrecognized}}"
+      ingest_results: "{{ingest_all.output}}"
+      finalize: "{{finalize.output}}"
+      rule_categorization: "{{categorize_rules.output}}"
+      merchant_categorization: "{{categorize_llm.output}}"
+      monthly_report: "{{monthly.output}}"
+      yearly_report: "{{yearly.output}}"
+    nodes:
+      - id: scan
+        type: tool
+        tool_name: trendmyspend__scan_statements
+        input:
+          project_dir: __PROJECT_DIR__
+          month: "{{workflow.input.month}}"
+
+      # One file at a time: every load writes to the same SQLite database.
+      - id: ingest_all
+        type: map
+        depends_on: [scan]
+        node: ingest_one
+        items: "{{scan.output.paths_to_ingest}}"
+        concurrency_limit: 1
+        max_items: 200
+
+      - id: ingest_one
+        type: tool
+        tool_name: trendmyspend__ingest_statement
+        input:
+          project_dir: __PROJECT_DIR__
+          path: "{{_map_item}}"
+
+      - id: finalize
+        type: tool
+        tool_name: trendmyspend__finalize_ingest
+        depends_on: [ingest_all]
+        input:
+          project_dir: __PROJECT_DIR__
+          month: "{{workflow.input.month}}"
+
+      - id: categorize_rules
+        type: tool
+        tool_name: trendmyspend__categorize_transactions
+        depends_on: [finalize]
+        input:
+          project_dir: __PROJECT_DIR__
+
+      - id: categorize_llm
+        type: workflow
+        workflow_name: tms-categorize
+        depends_on: [categorize_rules]
+        input:
+          limit: 100
+
+      - id: monthly
+        type: tool
+        tool_name: trendmyspend__generate_monthly_report
+        depends_on: [categorize_llm]
+        input:
+          project_dir: __PROJECT_DIR__
+          month: "{{workflow.input.month}}"
+
+      - id: yearly
+        type: tool
+        tool_name: trendmyspend__generate_yearly_report
+        depends_on: [monthly]
+        input:
+          project_dir: __PROJECT_DIR__
+          year: "{{workflow.input.year}}"

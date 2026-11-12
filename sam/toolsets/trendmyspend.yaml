@@ -1,0 +1,3 @@
+kind: toolset
+name: trendmyspend
+description: "TrendMySpend tools: statement scan and ingest, SQLite store, categorization, reports."

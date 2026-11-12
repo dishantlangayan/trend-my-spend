@@ -1,0 +1,6 @@
+version: 1
+tools:
+  trendmyspend_tools:
+    runtime: python
+    executable: python/bin/trendmyspend
+    timeout_seconds: 180

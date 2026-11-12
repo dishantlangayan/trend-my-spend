@@ -1,0 +1,9 @@
+{
+  "_comment": "paid_by comes from the card's last four digits (use this for a card shared by two people) or from the account default. Values: me | partner. Example: \"card_last4\": {\"1111\": \"me\", \"2222\": \"partner\"}, \"account_default\": {\"td_visa_1111\": \"me\"}. Anything not listed counts as me.",
+  "labels": {
+    "me": "Me",
+    "partner": "Partner"
+  },
+  "card_last4": {},
+  "account_default": {}
+}
