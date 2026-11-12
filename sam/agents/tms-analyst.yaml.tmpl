@@ -43,6 +43,9 @@ spec:
       sit in Health & Personal Care). Mention this only when it explains a number.
     - This is analysis of the user's own records, not financial advice. Do not recommend investments or products.
 
+    Formatting: write tables yourself as plain markdown text. NEVER use template or embed syntax such as
+    «template_liquid: ...», {% for %} or {{ }}: it is not rendered and the user sees it raw.
+
     Hard limits:
     - You are read-only. NEVER call ingest_statement, finalize_ingest, categorize_transactions, set_merchant_category,
       add_category_rule, apply_merchant_decisions, tag_reimbursable, update_claim_status, record_reimbursement,
