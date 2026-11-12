@@ -81,6 +81,43 @@ This writes a fictional bank CSV. Add the two settings it prints (an account map
 ask tms-steward to analyze the statements. It leaves two restaurants uncategorized on purpose so you can see the review
 step.
 
+## Sample prompts
+
+Say these to **tms-steward** (loads, categorizes, tags) or **tms-analyst** (questions and reports, read-only).
+
+**Load and categorize**
+
+- "Analyze all statements."
+- "Analyze the January statements." (a month picks every statement whose period overlaps it)
+- "Analyze the TD Visa statements for January." (a card name narrows by folder, file name or format)
+- "Review uncategorized merchants." (shows a table, 25 at a time; answer with "1 Shopping, 2 Travel, 3 skip" or by name)
+- "Always treat anything with KLARNA in the name as Shopping (General)." (saves a rule)
+- "PAYBYPHONE and PARK INDIGO are Transportation."
+
+**Tag business expenses your employer will repay**
+
+Nothing is tagged until you confirm it, and tagged expenses are left out of your spend by default.
+
+1. "Find reimbursable expenses for the Sydney trip, June 2 to June 10." It lists the likely candidates (hotels, flights, airport, taxis, meals) with an id, date, merchant and amount, and says which look personal.
+2. "Tag ids 412, 415 and 431 as the 2026-06 Sydney trip. Skip the rest." Use any label you like; it groups the claim.
+3. "The Sydney claim is submitted." (marks it claimed)
+4. "The company will not repay the parking." (written off; it then counts as personal spend)
+5. When the money arrives inside a pay deposit: "Record the Sydney reimbursement." It shows the deposits around the pay date for you to pick, then links the amount and says what is still owed.
+6. "Which expense claims are still open?" (spent, repaid, awaited and age; claims open over 60 days are flagged)
+
+To add an expense you missed to an existing claim, say "Add id 440 to the 2026-06 Sydney trip." A trip that spans two statements works the same way: tag the first part now and the rest after the next statement loads. Record the repayment only after every expense is tagged.
+
+**Ask questions (tms-analyst)**
+
+- "How much did we spend on dining last month?"
+- "Compare September and October by category."
+- "Show the Zara purchases and refunds this year." (refunds net against purchases by brand)
+- "What did Sam spend on household costs in Q3?"
+- "What did the Sydney trip cost in total?" (includes reimbursable expenses)
+- "Build the October report." / "Build the 2026 yearly report."
+
+Answers say when a statement is missing for the period, so a partial month is never presented as complete.
+
 ## Your data and what leaves your machine
 
 - Local only, git-ignored: `statements/`, `data/` (SQLite), `config/`, `reports/`, and any `*.pdf` or `*.csv`.
