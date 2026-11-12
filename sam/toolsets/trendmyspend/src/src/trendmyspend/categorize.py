@@ -90,14 +90,38 @@ def apply(con, project_dir):
             "rule_errors": errors, "coverage": _coverage(con)}
 
 
-def unclassified(con, limit=50):
+def _md(text):
+    return str(text).replace("|", "/").replace("\n", " ").strip()
+
+
+def unclassified(con, limit=50, offset=0):
+    """Merchants no rule or answer could categorize, largest amount first. Includes the decision model's last low-confidence
+    suggestion when there is one, and a ready-made markdown table the agent can paste as is."""
+    limit, offset = max(1, int(limit)), max(0, int(offset))
     rows = con.execute(
-        "SELECT merchant_norm, COUNT(*) n, SUM(amount_cents) net_cents, MIN(txn_date) first_seen, MAX(txn_date) last_seen,"
-        " MIN(description_raw) sample FROM transactions WHERE txn_type IN ('purchase','refund') AND category IS NULL"
-        " GROUP BY merchant_norm ORDER BY ABS(SUM(amount_cents)) DESC, n DESC LIMIT ?", (int(limit),)).fetchall()
+        "SELECT t.merchant_norm, COUNT(*) n, SUM(t.amount_cents) net_cents, MIN(t.txn_date) first_seen, MAX(t.txn_date) last_seen,"
+        " MIN(t.description_raw) sample, s.suggested, s.confidence FROM transactions t"
+        " LEFT JOIN merchant_suggestions s ON s.merchant_norm = t.merchant_norm"
+        " WHERE t.txn_type IN ('purchase','refund') AND t.category IS NULL"
+        " GROUP BY t.merchant_norm ORDER BY ABS(SUM(t.amount_cents)) DESC, n DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
     total = con.execute("SELECT COUNT(DISTINCT merchant_norm) FROM transactions WHERE txn_type IN ('purchase','refund') AND category IS NULL").fetchone()[0]
-    return {"distinct_merchants_unclassified": total, "shown": len(rows), "merchant_names": [r["merchant_norm"] for r in rows],
-            "merchants": [dict(r) for r in rows]}
+    lines = ["| # | Merchant | Txns | Net $ | Dates | Sample | Model suggests |", "|---|---|---|---|---|---|---|"]
+    for i, r in enumerate(rows, offset + 1):
+        sug = "%s (%.2f)" % (_md(r["suggested"]), r["confidence"]) if r["suggested"] and r["confidence"] is not None else (_md(r["suggested"]) if r["suggested"] else "")
+        dates = r["first_seen"][5:] if r["first_seen"] == r["last_seen"] else "%s to %s" % (r["first_seen"][5:], r["last_seen"][5:])
+        lines.append("| %d | %s | %d | %s | %s | %s | %s |" % (i, _md(r["merchant_norm"]), r["n"], "{:,.2f}".format(r["net_cents"] / 100.0), dates, _md(r["sample"])[:40], sug))
+    return {"distinct_merchants_unclassified": total, "shown": len(rows), "offset": offset, "remaining_after_this_batch": max(0, total - offset - len(rows)),
+            "merchant_names": [r["merchant_norm"] for r in rows],
+            "merchants": [{k: r[k] for k in r.keys()} for r in rows],
+            "markdown_table": "\n".join(lines)}
+
+
+def _save_suggestion(con, key, choice, conf):
+    """Remember the model's low-confidence guess so the review list can show it later. Never used to categorize."""
+    con.execute("INSERT INTO merchant_suggestions(merchant_norm, suggested, confidence, updated_at) VALUES(?,?,?,?)"
+                " ON CONFLICT(merchant_norm) DO UPDATE SET suggested=excluded.suggested, confidence=excluded.confidence, updated_at=excluded.updated_at",
+                (key, None if choice is None else str(choice), None if conf is None else float(conf), dt.datetime.now().isoformat(timespec="seconds")))
+    con.commit()
 
 
 def _merchant_key(con, merchant):
@@ -259,8 +283,10 @@ def apply_decisions(con, project_dir, merchants, decisions, min_confidence=0.8):
             skipped.append(m)
         elif choice not in cats or cats[choice]["group"] != "spend":
             review.append({"merchant": key, "suggested": choice, "confidence": conf, "why": "model unsure or answer not a spend category"})
+            _save_suggestion(con, key, choice, conf)
         elif conf is not None and float(conf) < min_confidence:
             review.append({"merchant": key, "suggested": choice, "confidence": conf, "why": "below confidence %.2f" % min_confidence})
+            _save_suggestion(con, key, choice, conf)
         else:
             _save_map(con, key, choice, "llm")
             saved.append({"merchant": key, "category": choice, "confidence": conf})

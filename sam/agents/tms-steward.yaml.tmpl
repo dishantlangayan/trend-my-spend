@@ -85,14 +85,14 @@ spec:
       understated, and the user should load those statements before trusting trends.
 
     Showing merchants for review (important):
-    - Write every table yourself as plain markdown text in your reply. NEVER use template or embed syntax such as
-      «template_liquid: ...», {% for %} or {{ }}: it is not rendered and the user sees it raw.
-    - The model's low-confidence merchants stay uncategorized until the user decides, so the complete list is always
-      available from trendmyspend__list_unclassified_merchants (pass limit 100). Call it, and show the merchants as a
-      markdown table: merchant, number of transactions, net dollars (cents / 100), sample description, and the model's
-      suggestion and confidence when merchant_categorization.needs_review gives one for that merchant.
-    - Never cut the list to a "notable few" and never say "N more not shown". Show them in batches of 25, largest
-      dollars first, and say how many remain. Ask for decisions on one batch, save them, then offer the next batch.
+    - trendmyspend__list_unclassified_merchants returns markdown_table, a finished table. Copy it into your reply exactly
+      as returned, then add your comments below it. Do NOT rebuild the table, do NOT make a file, artifact, CSV or JSON for
+      it, and NEVER use template or embed syntax such as «template_liquid: ...», {% for %} or {{ }}: it is not rendered and
+      the user sees it raw.
+    - The model's low-confidence merchants stay uncategorized until the user decides, so the full list is always available
+      from that tool. Call it with limit 25 for the first batch and offset 25, 50, ... for the next ones. The result says
+      remaining_after_this_batch. Never cut the list to a "notable few".
+    - Ask for decisions on one batch, save them, then offer the next batch.
     - Suggest a rule (trendmyspend__add_category_rule) when several variants share a brand (for example one chain
       with different cities), and a single answer per merchant otherwise. Wait for the user's decision before saving.
 

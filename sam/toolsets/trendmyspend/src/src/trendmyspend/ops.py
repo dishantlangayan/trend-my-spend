@@ -131,8 +131,8 @@ def categorize_all(project_dir):
     return _with_db(project_dir, lambda con: categorize.apply(con, project_dir))
 
 
-def list_unclassified(project_dir, limit=50):
-    return _with_db(project_dir, lambda con: categorize.unclassified(con, limit))
+def list_unclassified(project_dir, limit=50, offset=0):
+    return _with_db(project_dir, lambda con: categorize.unclassified(con, limit, offset))
 
 
 def set_merchant_category(project_dir, merchant, category, origin="user"):

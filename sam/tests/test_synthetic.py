@@ -33,6 +33,15 @@ ops.finalize(d, "2026-10", today=TODAY)
 cat = ops.categorize_all(d)
 left = sorted(ops.list_unclassified(d, 50)["merchant_names"])
 ok(left == ["GOLDEN DRAGON", "THE LOCAL PUB"], "the starter rules leave exactly the two unknown restaurants for review: %s" % left)
+dec = [{"answers": {"category": {"choice": "Dining & Takeout", "confidence": 0.5}}} for _ in left]
+con = db.connect(config.db_path(d))
+from trendmyspend import categorize
+res = categorize.apply_decisions(con, d, left, dec)
+con.close()
+ok(res["saved"] == 0 and len(res["needs_review"]) == 2, "low-confidence model answers are not saved, they come back for review")
+page = ops.list_unclassified(d, limit=1, offset=0)
+ok(page["shown"] == 1 and page["remaining_after_this_batch"] == 1 and page["markdown_table"].count("\n") == 2 and "Dining & Takeout (0.50)" in page["markdown_table"], "the review table is ready-made, paged, and shows the model's suggestion")
+ok(ops.list_unclassified(d, limit=5, offset=1)["shown"] == 1, "offset pages through the list")
 for name in left:
     ops.set_merchant_category(d, name, "Dining & Takeout")
 ok(ops.categorize_all(d)["coverage"]["rows_pct"] == 100.0, "after the user answers, every spend row is categorized")

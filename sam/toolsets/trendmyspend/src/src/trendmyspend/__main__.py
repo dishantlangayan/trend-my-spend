@@ -99,14 +99,15 @@ async def categorize_transactions(self, project_dir: str = "", tool_config: dict
 
 
 @TrendMySpendTools.register_tool
-async def list_unclassified_merchants(self, limit: int = 50, project_dir: str = "", tool_config: dict = None) -> ToolResult:
-    """List merchants that no rule or saved answer could categorize, largest total amount first, with counts and a sample description.
+async def list_unclassified_merchants(self, limit: int = 50, offset: int = 0, project_dir: str = "", tool_config: dict = None) -> ToolResult:
+    """List merchants that no rule or saved answer could categorize, largest total amount first, with counts, a sample description and the decision model's last low-confidence suggestion. The result includes markdown_table, a finished table to show the user exactly as it is.
 
     Args:
         limit: Maximum number of merchants to return.
+        offset: How many merchants to skip, to page through a long list (0 for the first batch).
         project_dir: Absolute path of the TrendMySpend project folder.
     """
-    return _wrap(lambda: ops.list_unclassified(config.resolve_project_dir(project_dir, tool_config), limit), "unclassified merchants listed")
+    return _wrap(lambda: ops.list_unclassified(config.resolve_project_dir(project_dir, tool_config), limit, offset), "unclassified merchants listed")
 
 
 @TrendMySpendTools.register_tool

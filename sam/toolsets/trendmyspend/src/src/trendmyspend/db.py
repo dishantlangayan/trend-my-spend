@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS reimbursements(
 CREATE INDEX IF NOT EXISTS idx_reimb_claim ON reimbursements(claim_label);
 CREATE TABLE IF NOT EXISTS merchant_map(
   merchant_norm TEXT PRIMARY KEY, category TEXT NOT NULL, origin TEXT NOT NULL DEFAULT 'user', created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS merchant_suggestions(
+  merchant_norm TEXT PRIMARY KEY, suggested TEXT, confidence REAL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS transfer_links(
   bank_txn_id INTEGER PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,
   card_txn_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE CASCADE);
