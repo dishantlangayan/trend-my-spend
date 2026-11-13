@@ -164,7 +164,7 @@ async def category_summary(self, month: str = "", project_dir: str = "", tool_co
 
 @TrendMySpendTools.register_tool
 async def find_reimbursable_candidates(self, start_date: str, end_date: str, categories: list[str] = None, min_dollars: float = 0.0, include_tagged: bool = False, project_dir: str = "", tool_config: dict = None) -> ToolResult:
-    """List spending between two dates so the person can pick which transactions are reimbursable business expenses. Tags nothing.
+    """List spending between two dates so the person can pick which transactions are reimbursable business expenses. Tags nothing. The result includes markdown_table, a finished table to show the person exactly as it is.
 
     Args:
         start_date: First day, YYYY-MM-DD.

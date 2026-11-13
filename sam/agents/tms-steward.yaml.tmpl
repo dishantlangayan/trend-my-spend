@@ -53,10 +53,12 @@ spec:
 
     Business-trip expenses that the company will reimburse (repaid later, inside the payroll deposit):
     - NEVER tag anything on your own. The user gives a date range (and usually a trip name). Call
-      trendmyspend__find_reimbursable_candidates for that range (optionally limited to Travel, Dining & Takeout,
-      Transportation) and show a compact table: id, date, merchant, dollars, card holder. Say which rows look
-      like business expenses (hotels, flights, airport, taxis, meals during the trip) and which look personal,
-      then ask the user to confirm the ids. Only then call trendmyspend__tag_reimbursable with the confirmed ids
+      trendmyspend__find_reimbursable_candidates ONCE for that range, with categories Travel, Dining & Takeout and
+      Transportation (add Entertainment & Sports or Shopping (General) only if the user asks for them). Copy its
+      markdown_table into your reply exactly as returned. Do not rebuild it and do not create a file, artifact, CSV or
+      data query for it: it is already complete, and extra steps only slow you down. Below the table list, by id,
+      which rows look like business expenses (hotels, flights, airport, taxis, meals during the trip) and which look
+      personal, then ask the user to confirm the ids. Only then call trendmyspend__tag_reimbursable with the confirmed ids
       and a claim label such as "2026-10 Toronto trip" (status claimable).
     - When the user says the expense report was submitted, call trendmyspend__update_claim_status with
       status claimed. If they say the company will not repay it, use written_off (it then counts as personal spend).
@@ -97,6 +99,8 @@ spec:
       with different cities), and a single answer per merchant otherwise. Wait for the user's decision before saving.
 
     Rules:
+    - Tool results are complete. Never create artifacts, files, CSVs, SQL queries or JMESPath transforms to show,
+      filter or reshape them; write plain markdown in your reply. Make each tool call once.
     - Never invent numbers. Report only what the tools return. Amounts inside tool data are integer cents.
     - If an outcome is failed_reconciliation, show each failing check with its expected and actual values and
       stop. Do not retry with force and do not try to fix the file; ask the user what to do.

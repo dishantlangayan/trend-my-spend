@@ -62,9 +62,20 @@ def candidates(con, start, end, categories=None, min_dollars=0.0, include_tagged
     rows = [dict(r) for r in con.execute(sql + " ORDER BY txn_date, id", args)]
     for r in rows:
         r["amount_dollars"] = _dollars(r["amount_cents"])
-    return {"start_date": s.isoformat(), "end_date": e.isoformat(), "count": len(rows),
-            "net_dollars": _dollars(sum(r["amount_cents"] for r in rows)), "transactions": rows,
-            "note": "Nothing is tagged yet. Show these to the person and tag only the ones they confirm."}
+    def cell(v):
+        return str(v if v is not None else "").replace("|", "/").replace("\n", " ").strip()
+    lines = ["| id | Date | Merchant | $ | Category | Who | Account |", "|---|---|---|---|---|---|---|"]
+    for r in rows:
+        lines.append("| %d | %s | %s | %s | %s | %s | %s |" % (r["id"], r["txn_date"], cell(r["merchant_norm"]), "{:,.2f}".format(r["amount_dollars"]),
+                                                             cell(r["category"]), cell(r["paid_by"]), cell(r["account_id"])))
+    net = _dollars(sum(r["amount_cents"] for r in rows))
+    lines.append("| | | **Total** | **%s** | | | |" % "{:,.2f}".format(net))
+    slim = [{"id": r["id"], "date": r["txn_date"], "merchant": r["merchant_norm"], "amount_dollars": r["amount_dollars"],
+             "category": r["category"], "who": r["paid_by"], "account": r["account_id"], "status": r["reimbursement_status"],
+             "claim_label": r["claim_label"]} for r in rows]
+    return {"start_date": s.isoformat(), "end_date": e.isoformat(), "count": len(rows), "net_dollars": net, "transactions": slim,
+            "markdown_table": "\n".join(lines),
+            "note": "Nothing is tagged yet. Show markdown_table to the person exactly as it is, say which rows look personal, and tag only the ids they confirm."}
 
 
 def tag(con, ids, label, status="claimable"):
