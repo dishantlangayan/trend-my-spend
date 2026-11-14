@@ -122,7 +122,14 @@ Answers say when a statement is missing for the period, so a partial month is ne
 
 - Local only, git-ignored: `statements/`, `data/` (SQLite), `config/`, `reports/`, and any `*.pdf` or `*.csv`.
 - The toolset reads and writes only inside your project folder.
-- The decision model sees only the cleaned merchant string (for example `CANADIAN TIRE #`).
+- The decision model (used by `tms-categorize`) sees only the cleaned merchant string (for example `CANADIAN TIRE #`).
+- **The agents' language model sees every tool result you ask for.** `tms-steward` and `tms-analyst` are driven by the model
+  configured in SAM (the `general` provider), and what a tool returns is part of that conversation. That includes review
+  tables (merchant, amount, dates, a sample of the raw description), reimbursement candidates (merchant, amount, who paid, account
+  id), query results and transaction rows, and the file paths and names of statements. Statement PDFs, the database and the HTML
+  reports are never sent; parsing, categorizing by rules and report building run locally in the toolset. The workflow
+  `tms-analyze-statements` calls no language model except the decision node. If that exposure matters to you, point the `general`
+  provider at a model you trust with this data (for example one that runs locally or under your organization's agreement).
 - The HTML reports embed your transactions in the page so filters work offline. Hiding income in a report is visual only;
   the data is still in the file. Share a report only if you are happy to share its transactions.
 
