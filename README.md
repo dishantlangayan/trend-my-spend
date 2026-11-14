@@ -10,6 +10,12 @@ Q3?").
 reports stay on your machine and are git-ignored. The repository holds only code, templates and documentation, so
 anyone can run it on their own statements with their own rules.
 
+> **Choose the model behind the agents with care.** The `tms-steward` and `tms-analyst` agents run on the language model
+> configured as the `general` provider in SAM, and whatever a tool returns to them (merchants, amounts, dates, account ids,
+> statement file names) is sent to that model. Point `general` at a model you trust with this data, for example one that runs
+> locally or one covered by your organization's agreement. Details in
+> [Your data and what leaves your machine](#your-data-and-what-leaves-your-machine).
+
 ## What is in the box
 
 | Piece | What it does |
@@ -128,8 +134,13 @@ Answers say when a statement is missing for the period, so a partial month is ne
   tables (merchant, amount, dates, a sample of the raw description), reimbursement candidates (merchant, amount, who paid, account
   id), query results and transaction rows, and the file paths and names of statements. Statement PDFs, the database and the HTML
   reports are never sent; parsing, categorizing by rules and report building run locally in the toolset. The workflow
-  `tms-analyze-statements` calls no language model except the decision node. If that exposure matters to you, point the `general`
-  provider at a model you trust with this data (for example one that runs locally or under your organization's agreement).
+  `tms-analyze-statements` calls no language model except the decision node.
+
+> **If that exposure matters to you, point the `general` provider at a model you trust with this data (for example one that
+> runs locally or under your organization's agreement).** This is a setting in SAM, not in this repository, and it is worth
+> deciding before you load real statements. The decision model used by `tms-categorize` is configured separately (alias
+> `tms-decision`) and receives only merchant names.
+
 - The HTML reports embed your transactions in the page so filters work offline. Hiding income in a report is visual only;
   the data is still in the file. Share a report only if you are happy to share its transactions.
 

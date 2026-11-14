@@ -8,6 +8,8 @@ Read `README.md` for the user-facing picture and `docs/ARCHITECTURE.md` for how 
 - **Never commit or print financial data.** `statements/`, `data/`, `config/`, `reports/`, `*.pdf`, `*.csv` and `*.sqlite` are
   git-ignored and must stay that way. Do not paste real merchant names, amounts, names, card or account numbers into code,
   tests, docs, commit messages or issues. Tests use invented data (`scripts/make_demo_data.py`).
+- **Anything a tool returns reaches the agents' language model.** Keep tool results minimal; do not add raw descriptions, names or
+  account numbers to them without a reason. The README states this to users; keep it accurate.
 - **Never run `sam config apply --prune`.** It can delete resources that are not in the manifest.
 - Do not hand-edit generated `sam/agents/*.yaml` or `sam/workflows/*.yaml`; edit the `*.yaml.tmpl` and run
   `python3 scripts/render_sam.py`. The templates carry `__PROJECT_DIR__`.
