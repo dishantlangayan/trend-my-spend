@@ -10,6 +10,10 @@ Q3?").
 reports stay on your machine and are git-ignored. The repository holds only code, templates and documentation, so
 anyone can run it on their own statements with their own rules.
 
+![TrendMySpend at a glance: you chat with a steward or analyst agent in Solace Agent Mesh on your desktop; the steward hands statement loading to workflows, which ask a decision model to categorize unknown merchants by name only; agents and workflows call a local Python toolset that alone reads and writes your statements, SQLite database and HTML reports](docs/overview.svg)
+
+For the individual tools and workflow steps, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 > **Choose the model behind the agents with care.** The `tms-steward` and `tms-analyst` agents run on the language model
 > configured as the `general` provider in SAM, and whatever a tool returns to them (merchants, amounts, dates, account ids,
 > statement file names) is sent to that model. Point `general` at a model you trust with this data, for example one that runs
@@ -191,4 +195,6 @@ Phase 1 (manual trigger) is built. Not built: a folder watcher that publishes an
 bake-off, parsers for other issuers. SAM workflows and decision nodes are Early Access features and may change.
 Hardcoded starter rules reflect Canadian (Ontario) merchants; edit `config/rules.json` for yours.
 
-No license file is included yet; add one before inviting contributions.
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).

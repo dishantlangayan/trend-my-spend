@@ -1,70 +1,9 @@
 # Architecture
 
-```mermaid
-flowchart LR
-  you(["You<br/>chat in SAM"])
-
-  subgraph local["Your machine: local only, git-ignored"]
-    direction TB
-    stm[("statements/<br/>PDF and CSV")]
-    db[("data/<br/>SQLite")]
-    cfg[/"config/<br/>rules, owners, brands"/]
-    rep[/"reports/<br/>monthly and yearly HTML"/]
-  end
-
-  subgraph sam["Solace Agent Mesh"]
-    subgraph agents["Agents (driven by the language model set as 'general')"]
-      direction TB
-      steward["tms-steward<br/>load, categorize, review,<br/>tag reimbursements"]
-      analyst["tms-analyst<br/>questions and reports<br/>read-only"]
-    end
-    subgraph wf["Workflows (no language model except the decision node)"]
-      direction LR
-      analyze["tms-analyze-statements<br/>scan, ingest, match transfers,<br/>categorize, build reports"]
-      categorize["tms-categorize<br/>decision node per merchant"]
-      analyze --> categorize
-    end
-  end
-
-  subgraph tools["Toolset trendmyspend: Python, runs locally, 22 tools"]
-    direction TB
-    parsers["Parsers<br/>TD Visa, Walmart MC,<br/>TD chequing, Home Depot"]
-    cat["Categorize<br/>rules, merchant map"]
-    reimb["Reimbursements"]
-    reports["Reports<br/>monthly, yearly"]
-    query["Queries<br/>spend_query,<br/>find_transactions"]
-  end
-
-  dm{{"Decision model<br/>sees merchant names only"}}
-
-  you --> agents
-  agents -->|"analyze statements"| wf
-  agents --> tools
-  wf --> tools
-  categorize -->|"cleaned merchant name"| dm
-  tools <--> local
-
-  classDef agent fill:#e8f1fd,stroke:#2a78d6,color:#0b0b0b
-  classDef flow fill:#fdf0e8,stroke:#d95926,color:#0b0b0b
-  classDef tool fill:#eef7ee,stroke:#2f7d32,color:#0b0b0b
-  classDef data fill:#f4f3ee,stroke:#898781,color:#0b0b0b
-  classDef ext fill:#fff4d6,stroke:#b58900,color:#0b0b0b
-  class steward,analyst agent
-  class analyze,categorize flow
-  class parsers,cat,reimb,reports,query tool
-  class stm,db,cfg,rep data
-  class dm ext
-  style local fill:#f4f3ee,stroke:#898781,stroke-width:2px
-  style sam fill:#f6f9ff,stroke:#2a78d6,stroke-width:2px
-  style agents fill:#e8f1fd,stroke:#2a78d6,stroke-dasharray:4 3
-  style wf fill:#fdf0e8,stroke:#d95926,stroke-dasharray:4 3
-  style tools fill:#eef7ee,stroke:#2f7d32,stroke-width:2px
-```
-
-If the diagram does not render in your viewer, see [architecture.png](architecture.png).
+![TrendMySpend architecture: tms-steward delegates to the tms-analyze-statements and tms-categorize workflows; agents and workflows call the 22 Python tools of the trendmyspend toolset, which alone reads and writes statements, config, the SQLite database and HTML reports; a language model drives the agents and a decision model sees one merchant name per call](architecture.svg)
 
 Reading it: you talk to one of two agents. The steward loads and categorizes statements (delegating bulk work to the
-`tms-analyze-statements` workflow) and the analyst only answers questions. Everything that touches numbers goes through the local
+`tms-analyze-statements` workflow, or to `tms-categorize` for merchants alone) and the analyst only answers questions and builds reports. Everything that touches numbers goes through the local
 Python toolset, which alone reads and writes your statements, database, config and reports. The decision model is the only external
 model call in the pipeline and sees one cleaned merchant name at a time.
 
