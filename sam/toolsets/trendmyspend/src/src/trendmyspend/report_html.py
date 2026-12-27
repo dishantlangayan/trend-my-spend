@@ -55,6 +55,8 @@ header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:bas
 .lbl{font-size:13px;color:var(--ink2)}
 .delta{font-size:13px;color:var(--ink2);margin-top:2px}
 .delta b{color:var(--ink);font-weight:600}
+.up{color:var(--good)}
+.down{color:var(--critical)}
 .meter-card{margin-bottom:12px}
 .mhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;margin-bottom:8px}
 .mhead .big{font-size:22px;font-weight:650}
@@ -167,7 +169,7 @@ function merchantAgg(rows){var m={},out=[];rows.forEach(function(r){var k=brandO
 function scopeAccts(){var s={};D.rows.forEach(function(r){if(inScope(r))s[r.acct]=1;});return s;}
 function gapInfo(m,all){var sc=scopeAccts(),out=[];(D.coverage[m]?D.coverage[m].accounts:[]).forEach(function(a){if(a.gaps.length&&(all||sc[a.account]))out.push(a);});return out;}
 function isPartial(m){var c=D.coverage[m]; if(!c) return false; if(m===M&&!D.month_over) return true; return gapInfo(m).length>0;}
-function delta(cur,base,label){ if(!base) return '<div class="delta">No '+esc(label)+' to compare</div>'; var d=cur-base,pct=Math.round(Math.abs(d)/Math.abs(base)*100),ar=d>0?"▲":d<0?"▼":"–"; return '<div class="delta"><span aria-hidden="true">'+ar+'</span> <b>'+m0(Math.abs(d))+'</b> ('+pct+'%) '+(d>0?"more":d<0?"less":"same")+' than '+esc(label)+'</div>'; }
+function delta(cur,base,label){ if(!base) return '<div class="delta">No '+esc(label)+' to compare</div>'; var d=cur-base,pct=Math.round(Math.abs(d)/Math.abs(base)*100),ar=d>0?"▲":d<0?"▼":"–",cls=d>0?"up":d<0?"down":""; return '<div class="delta"><span class="'+cls+'" aria-hidden="true">'+ar+'</span> <b>'+m0(Math.abs(d))+'</b> ('+pct+'%) '+(d>0?"more":d<0?"less":"same")+' than '+esc(label)+'</div>'; }
 
 /* ---------- tooltip ---------- */
 var tip=$("tip");
@@ -190,7 +192,7 @@ function card(id,ttl,sub,chart,table,cls){var t=!!st.tbl[id]; return '<article c
 function tbl(head,rows,numFrom,totalRow){
   var h='<div class="scroll"><table><thead><tr>'+head.map(function(x,i){return '<th'+(i>=numFrom?' class="n"':'')+'>'+esc(x)+'</th>';}).join("")+'</tr></thead><tbody>';
   rows.forEach(function(r){h+='<tr>'+r.map(function(c,i){return '<td'+(i>=numFrom?' class="n"':'')+'>'+(c&&c.html!==undefined?c.html:esc(c))+'</td>';}).join("")+'</tr>';});
-  if(totalRow) h+='<tr class="tot">'+totalRow.map(function(c,i){return '<td'+(i>=numFrom?' class="n"':'')+'>'+esc(c)+'</td>';}).join("")+'</tr>';
+  if(totalRow) h+='<tr class="tot">'+totalRow.map(function(c,i){return '<td'+(i>=numFrom?' class="n"':'')+'>'+(c&&c.html!==undefined?c.html:esc(c))+'</td>';}).join("")+'</tr>';
   return h+'</tbody></table></div>';
 }
 function barsHtml(items,aria){
@@ -324,10 +326,10 @@ function renderTables(rows){
   var names={}; [M,PREV].concat(PRIOR3).forEach(function(m){spendRows(m).forEach(function(r){names[r.c||"Uncategorized"]=1;});});
   var byM={}; [M,PREV].concat(PRIOR3).forEach(function(m){var o={};group(spendRows(m),function(r){return r.c||"Uncategorized";}).forEach(function(g){o[g.k]=g.net;});byM[m]=o;});
   var list=Object.keys(names).map(function(c){var cur=byM[M][c]||0,last=byM[PREV][c]||0,avg=((byM[PRIOR3[0]][c]||0)+(byM[PRIOR3[1]][c]||0)+(byM[PRIOR3[2]][c]||0))/3;return {c:c,cur:cur,last:last,avg:avg};}).filter(function(x){return Math.abs(x.cur)+Math.abs(x.avg)>0;}).sort(function(a,b){return b.cur-a.cur;});
-  function dv(x){var d=x.cur-x.avg; return {html:'<span aria-hidden="true">'+(d>0?"▲":d<0?"▼":"–")+'</span> '+esc(m0(Math.abs(d)))};}
+  function dv(x){var d=x.cur-x.avg; return {html:'<span class="'+(d>0?"up":d<0?"down":"")+'" aria-hidden="true">'+(d>0?"▲":d<0?"▼":"–")+'</span> '+esc(m0(Math.abs(d)))};}
   var T={cur:sum(list,function(x){return x.cur;}),last:sum(list,function(x){return x.last;}),avg:sum(list,function(x){return x.avg;})};
   h+=card("cmp","How this month compares","This month against last month and the "+mon(PRIOR3[0])+"–"+mon(PRIOR3[2])+" average",
-    tbl(["Category",mon(M),mon(PREV),"3-mo avg","This month vs avg"],list.map(function(x){return [x.c,m0(x.cur),m0(x.last),m0(x.avg),dv(x)];}),1,["Total",m0(T.cur),m0(T.last),m0(T.avg),(T.cur-T.avg>=0?"▲ ":"▼ ")+m0(Math.abs(T.cur-T.avg))]),null,"full");
+    tbl(["Category",mon(M),mon(PREV),"3-mo avg","This month vs avg"],list.map(function(x){return [x.c,m0(x.cur),m0(x.last),m0(x.avg),dv(x)];}),1,["Total",m0(T.cur),m0(T.last),m0(T.avg),dv(T)]),null,"full");
   /* subscriptions */
   var subs=group(rows.filter(function(r){return r.c==="Subscriptions & Digital";}),function(r){return title(r.m);}).sort(function(a,b){return b.net-a.net;});
   var seen=function(k){var s={};D.rows.forEach(function(r){if(r.c==="Subscriptions & Digital"&&inScope(r)&&title(r.m)===k)s[r.d.slice(0,7)]=1;});return Object.keys(s).length;};
