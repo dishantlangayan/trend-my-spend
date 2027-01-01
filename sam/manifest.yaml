@@ -12,3 +12,5 @@ resources:
   agents:
     - tms-steward
     - tms-analyst
+  entrypoints:
+    - tms-statements-dropped

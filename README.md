@@ -186,15 +186,16 @@ config.example/     starter config; copy to config/ and edit
 sam/manifest.yaml   what `sam config apply` deploys
 sam/agents/         *.yaml.tmpl templates (rendered to *.yaml by scripts/render_sam.py)
 sam/workflows/      *.yaml.tmpl templates
+sam/entrypoints/    the event trigger for the analysis workflow
 sam/toolsets/trendmyspend/src/   the Python toolset (parsers, categorization, reports, queries)
 sam/tests/          public synthetic test
 ```
 
 ## Status and limits
 
-Phase 1 (manual trigger) is built. Not built: a folder watcher that publishes an event to a Solace broker, a model
-bake-off, parsers for other issuers. SAM workflows and decision nodes are Early Access features and may change.
-Hardcoded starter rules reflect Canadian (Ontario) merchants; edit `config/rules.json` for yours.
+Phase 1 (manual trigger) is built, and an event on `tms/statements/dropped/v1` can start the analysis workflow. Not built:
+the folder watcher that publishes that event, a model bake-off, parsers for other issuers.
+SAM workflows and decision nodes are Early Access features and may change. Hardcoded starter rules reflect Canadian (Ontario) merchants; edit `config/rules.json` for yours.
 
 ## License
 

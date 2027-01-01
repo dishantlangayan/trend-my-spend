@@ -68,7 +68,14 @@ works offline. The yearly template shares the monthly CSS and helper JS. Merchan
   `apply_merchant_decisions` unwraps.
 - `tms-analyst` is read-only by instruction; the toolset exposes all tools to any agent that lists it.
 
+## Event trigger
+
+`sam/entrypoints/tms-statements-dropped.yaml` starts `tms-analyze-statements` when an event arrives on
+`tms/statements/dropped/v1`. The payload's fields become the workflow's inputs, so `{"month": "2026-09"}` sets
+`workflow.input.month`. With empty broker settings it uses SAM Desktop's built-in broker, which asks for no login: any program on
+the machine can start a run, so events carry no financial details.
+
 ## Not built
 
-Phase 2: a folder watcher that publishes an event to a Solace broker and triggers the workflow. A bake-off of the hosted
+The folder watcher that publishes the event. A bake-off of the hosted
 decision model against a local model. Parsers for other issuers.

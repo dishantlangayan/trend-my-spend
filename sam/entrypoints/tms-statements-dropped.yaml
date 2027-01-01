@@ -1,0 +1,23 @@
+# Starts tms-analyze-statements when an event arrives on tms/statements/dropped/v1.
+# Payload: a JSON object whose fields are the workflow's inputs, for example {"month": "2026-09"}.
+# Never put file names, merchants, amounts or account details in an event.
+# The empty broker settings select SAM Desktop's built-in broker. It asks for no login, so any program on this
+# machine can publish to it. To use a Solace broker, set them and reference the password through an environment variable.
+kind: entrypoint
+name: tms-statements-dropped
+description: TrendMySpend - starts the statement analysis workflow when an event says statements were dropped.
+spec:
+  type: event_mesh
+  values:
+    broker_url: ""
+    broker_vpn: ""
+    broker_username: ""
+    broker_password: ""
+    event_rules:
+      - name: statements_dropped
+        subscriptions:
+          - topic: "tms/statements/dropped/v1"
+        messageFormat: json
+        targetWorkflowName: tms-analyze-statements
+        # Required for a workflow target: passes the payload's fields as the workflow's inputs.
+        inputExpression: "input.payload:"
