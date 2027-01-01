@@ -18,13 +18,13 @@ spec:
       properties:
         month:
           type: string
-          description: Optional YYYY-MM. Only statements overlapping this month are loaded, and the monthly report is for this month. Leave out to load everything and report on the latest finished month.
+          description: Optional YYYY-MM. Only statements overlapping this month are loaded, and the monthly report is for this month. Leave out to load everything and report on the month of the statements just loaded, or the latest finished month if nothing was loaded.
         match:
           type: string
           description: Optional text. Only statements whose folder or file name, or detected format, contains it are loaded, for example visa, walmart, homedepot or td_bank. Sub-folders of the statements folder are searched. Leave out to load every statement.
         year:
           type: integer
-          description: Optional four-digit year for the yearly report. Leave out to use the year of the latest finished month with data.
+          description: Optional four-digit year for the yearly report. Leave out to use the year of the statements just loaded, or of the latest finished month with data if nothing was loaded.
     skills:
       - id: analyze_statements
         name: Analyze statements

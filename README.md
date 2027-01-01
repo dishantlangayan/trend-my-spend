@@ -45,8 +45,9 @@ You are always the trigger; nothing watches the folder yet.
 4. Open `reports/monthly-YYYY-MM.html` and `reports/yearly-YYYY.html` in a browser.
 5. Chat with **tms-analyst** for questions: "compare September and October dining", "show the Zara purchases and refunds".
 
-Re-running is safe: a file is recognized by its content hash and never loaded twice, and a category you set by hand is
-never overwritten.
+Re-running is safe: a file is recognized by its content hash and never loaded twice, a refused file is not tried again until you
+ask for it, and a category you set by hand is never overwritten. If you name no month, the monthly report is for the month of the
+statements just loaded. Each run's outcome is kept in the local database.
 
 ## Set it up
 
