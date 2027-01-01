@@ -8,7 +8,8 @@
   write the `.yaml` files SAM reads (they hold the absolute path of your project folder and are git-ignored).
 - `entrypoints/tms-statements-dropped.yaml`: starts `tms-analyze-statements` when an event arrives on
   `tms/statements/dropped/v1`. The payload holds the workflow's inputs, for example `{"month": "2026-09"}`.
-- `tests/test_synthetic.py`: runs the pipeline on invented data, no SAM needed.
+  `scripts/watch_statements.py` sends it when statements are dropped.
+- `tests/test_synthetic.py` and `tests/test_watcher.py`: run the pipeline and the folder watcher on invented data, no SAM needed.
 
 Deploy from this folder with `sam config plan -m manifest.yaml` then `sam config apply -m manifest.yaml`. Never use `--prune`.
 See the top-level `README.md` for setup.

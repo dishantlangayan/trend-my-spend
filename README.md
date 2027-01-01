@@ -36,7 +36,7 @@ statement). Other issuers need a parser, see [Adding a statement format](#adding
 
 ## How a run works
 
-You are always the trigger; nothing watches the folder yet.
+You start a run from chat, as below, or let the [folder watcher](#start-a-run-by-dropping-a-file) start one when you drop a file.
 
 1. Drop statement files in the `statements/` folder. Sub-folders are fine (for example one per card); files are recognized by their content, not by folder or file name.
 2. In SAM, chat with **tms-steward**: "analyze all statements", "analyze the January statements" or "analyze the TD Visa statements for January". A month picks every statement whose period overlaps it, and a card name narrows by folder, file name or format.
@@ -81,6 +81,27 @@ Then edit `config/` for yourself:
   tms-steward to ("always treat X as Y").
 - `config/brands.json`: groups store-name variants (ZARA RIDEAU, ZARA.COM MONTREAL) into one brand in the reports so a
   refund booked under another name still nets against its purchase. Reporting only; it never changes categories.
+
+### Start a run by dropping a file
+
+The watcher starts `tms-analyze-statements` when new statements appear in the statements folder. Deploy first (step 4), then from
+the repository root:
+
+```bash
+python3 scripts/watch_statements.py check      # what is waiting and whether SAM answers; sends nothing
+python3 scripts/watch_statements.py install    # macOS: watch in the background, now and after every login
+```
+
+`uninstall` removes it, and with no argument it watches in the terminal until Ctrl+C.
+
+- It waits until the folder has been unchanged for 15 seconds, so files dropped together make one run.
+- It compares files with the database, so files dropped while your computer or SAM Desktop was off are picked up later. SAM Desktop
+  must be open for a run to start.
+- A file that was refused or hit an error is not sent again. Fix the cause (for example map the CSV's account), then ask
+  tms-steward to analyze it.
+- If a run never starts, it sends the event at most three times and says so in `data/watcher.log`.
+- The monthly report covers only the latest month you dropped. Ask tms-analyst for the others.
+- It reaches SAM Desktop's built-in broker in a way Solace does not document (tested on 2.542.1), so a SAM update may break it.
 
 ### Try it with invented data first
 
@@ -172,29 +193,30 @@ refused and reported, never loaded wrong.
 ```bash
 pip install pdfplumber sam-tool-sdk
 PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 sam/tests/test_synthetic.py
+PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 sam/tests/test_watcher.py
 ```
 
 `test_synthetic.py` runs the whole pipeline on invented data (load, categorize, refund netting, filters, reports,
-queries). Tests that need real statements are not in the repository.
+queries). `test_watcher.py` tests the folder watcher with a stand-in for SAM's broker. Tests that need real statements are not in the repository.
 
 ## Repository layout
 
 ```
 README.md  CLAUDE.md  docs/ARCHITECTURE.md
-scripts/            render_sam.py (YAML for your machine), make_demo_data.py (fictional statements)
+scripts/            render_sam.py (YAML for your machine), make_demo_data.py (fictional statements),
+                    watch_statements.py (folder watcher), sam_events.py (sends its event to SAM)
 config.example/     starter config; copy to config/ and edit
 sam/manifest.yaml   what `sam config apply` deploys
 sam/agents/         *.yaml.tmpl templates (rendered to *.yaml by scripts/render_sam.py)
 sam/workflows/      *.yaml.tmpl templates
 sam/entrypoints/    the event trigger for the analysis workflow
 sam/toolsets/trendmyspend/src/   the Python toolset (parsers, categorization, reports, queries)
-sam/tests/          public synthetic test
+sam/tests/          public tests on invented data
 ```
 
 ## Status and limits
 
-Phase 1 (manual trigger) is built, and an event on `tms/statements/dropped/v1` can start the analysis workflow. Not built:
-the folder watcher that publishes that event, a model bake-off, parsers for other issuers.
+Starting a run from chat or by dropping a file is built; the background watcher is macOS only. Not built: a model bake-off, parsers for other issuers.
 SAM workflows and decision nodes are Early Access features and may change. Hardcoded starter rules reflect Canadian (Ontario) merchants; edit `config/rules.json` for yours.
 
 ## License

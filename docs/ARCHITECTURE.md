@@ -75,7 +75,18 @@ works offline. The yearly template shares the monthly CSS and helper JS. Merchan
 `workflow.input.month`. With empty broker settings it uses SAM Desktop's built-in broker, which asks for no login: any program on
 the machine can start a run, so events carry no financial details.
 
+`scripts/watch_statements.py` publishes the event. It polls the statements folder, hashes the files, and treats a hash that is in
+neither `statements` nor `run_files` as new. The database is its only memory, so a restart is also a rescan. It reads the database
+without writing to it and imports nothing from the toolset, so it runs on plain Python.
+
+- The payload is an empty object. With a month, the scan would skip new statements of other months.
+- It waits for 15 seconds without a change in the folder. If a copy stalls longer, the partial file may be read; the finished file
+  has another hash, so it starts another run.
+- It sends nothing while the latest run has no `report_month`, for up to 15 minutes after that run started.
+- The broker accepting an event does not prove a run started. If the files are still new and no run is in progress three minutes
+  later, it sends again, three times at most for the same files.
+- `scripts/sam_events.py` holds all the code that knows the broker. Its protocol is undocumented, and the port is read from SAM's log.
+
 ## Not built
 
-The folder watcher that publishes the event. A bake-off of the hosted
-decision model against a local model. Parsers for other issuers.
+A bake-off of the hosted decision model against a local model. Parsers for other issuers.
