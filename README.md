@@ -101,6 +101,7 @@ python3 scripts/watch_statements.py install    # macOS: watch in the background,
   tms-steward to analyze it.
 - If a run never starts, it sends the event at most three times and says so in `data/watcher.log`.
 - The monthly report covers only the latest month you dropped. Ask tms-analyst for the others.
+- The background watcher keeps using the Python you installed it with. If you remove or upgrade that Python, run `install` again.
 - It reaches SAM Desktop's built-in broker in a way Solace does not document (tested on 2.542.1), so a SAM update may break it.
 
 ### Try it with invented data first
