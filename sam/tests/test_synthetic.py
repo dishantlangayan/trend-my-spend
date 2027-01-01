@@ -175,5 +175,61 @@ ok(sorted((f["filename"], f["outcome"], f["month"]) for f in h[3]["files"]) == [
    "the record holds each file's outcome and the month reported")
 ok(h[2]["files"] == [] and ops.run_history(p, limit=1)[0]["id"] == h[0]["id"], "an unrecognized file is recorded once, not on every run")
 
+# 5. tags and repayments survive when a newer file replaces the rows they are on
+def tagged_project():
+    """A trip purchase on 2 May, tagged, and repaid inside a pay deposit on 15 May."""
+    p = project()
+    with open(os.path.join(p, "config", "settings.json"), "w") as f:
+        json.dump({"statements_dir": "statements", "payroll_regex": "ACME CORP"}, f)
+    load(p, "Invented A 1.csv", TRIP)
+    con = db.connect(config.db_path(p))
+    ids = {r["merchant_norm"][:4]: r["id"] for r in con.execute("SELECT id, merchant_norm FROM transactions")}
+    con.close()
+    ops.tag_reimbursable(p, [ids["HOTE"]], "trip")
+    ops.record_reimbursement(p, "trip", ids["ACME"])
+    return p
+
+def load(p, name, lines, force=False):
+    bal, out = 100000, []
+    for day, desc, wd, dp in lines:
+        bal += dp - wd
+        out.append('"%s","%s",%s,%s,"%.2f"' % (day, desc, '"%.2f"' % (wd / 100) if wd else "", '"%.2f"' % (dp / 100) if dp else "", bal / 100))
+    path = os.path.join(p, "statements", name)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    return ops.ingest_one(p, path, force=force, today=TODAY)
+
+TRIP = [("2026-05-02", "HOTEL INVENTED", 30000, 0), ("2026-05-15", "ACME CORP PAYROLL", 0, 210000)]
+CLAIM = ("SELECT t.txn_date, t.reimbursement_status, t.claim_label, (SELECT d.txn_date || ' ' || r.amount_cents FROM reimbursements r JOIN transactions d ON d.id=r.deposit_txn_id)"
+         " FROM transactions t WHERE t.claim_label IS NOT NULL")
+LATER = [("2026-05-30", "CORNER STORE", 1000, 0)]
+p = tagged_project()
+res = load(p, "Invented A 2.csv", TRIP + LATER)
+ok(res["outcome"] == "ingested" and res["tags_carried_over"] == 2 and rows(p, CLAIM) == [("2026-05-02", "reimbursed", "trip", "2026-05-15 30000")], "a newer export keeps the tag and the linked repayment")
+res = load(p, "Invented A 2.csv", TRIP + LATER, force=True)
+ok(res["outcome"] == "ingested" and rows(p, CLAIM) == [("2026-05-02", "reimbursed", "trip", "2026-05-15 30000")], "so does loading the same file again with force")
+p = tagged_project()
+load(p, "Invented A 2.csv", [("2026-05-01", "CORNER STORE", 1000, 0), ("2026-05-03", "HOTEL INVENTED", 30000, 0)] + TRIP[1:] + LATER)
+ok(rows(p, CLAIM) == [("2026-05-03", "reimbursed", "trip", "2026-05-15 30000")], "a purchase whose date moved by a day keeps its tag")
+p = tagged_project()
+from trendmyspend.parsers.common import Txn
+from decimal import Decimal
+pdf = {"format": "td_bank_pdf", "kind": "chequing", "account": "demo_a", "period": (dt.date(2026, 4, 30), dt.date(2026, 5, 31)), "opening": Decimal("1000.00"), "closing": Decimal("2800.00"), "checks": [],
+       "txns": [Txn("td_bank_pdf", "demo_a", dt.date.fromisoformat(x[0]), None, x[1], Decimal(x[2] - x[3]) / 100) for x in TRIP]}
+con = db.connect(config.db_path(p))
+res = db.ingest(con, pdf, "invented-sha", "invented.pdf", {}, [], TODAY)
+con.close()
+ok(res["outcome"] == "ingested" and rows(p, CLAIM) == [("2026-05-02", "reimbursed", "trip", "2026-05-15 30000")], "a PDF statement that replaces CSV rows keeps them too")
+p = tagged_project()
+before = rows(p, "SELECT * FROM transactions"), rows(p, "SELECT * FROM reimbursements")
+res = load(p, "Invented A 2.csv", [("2026-05-01", "CORNER STORE", 1000, 0)] + TRIP[1:] + LATER)
+ok(res["outcome"] == "would_lose_tags" and res["rows_at_risk"] == [{"date": "2026-05-02", "claim_label": "trip", "repayment_linked": False}]
+   and before == (rows(p, "SELECT * FROM transactions"), rows(p, "SELECT * FROM reimbursements")), "a file that is missing a tagged purchase is not loaded and nothing changes")
+ok(len(ops.scan(p)["paths_to_ingest"]) == 1, "that file stays new, because the fix is outside the file")
+res = load(p, "Invented A 2.csv", [("2026-05-01", "CORNER STORE", 1000, 0)] + TRIP[1:] + LATER, force=True)
+ok(res["outcome"] == "ingested" and res["tags_dropped"] == 1 and rows(p, CLAIM) == [], "force loads it and says a tag was dropped")
+p = tagged_project()
+ok(load(p, "Invented A 2.csv", [("2026-05-01", "CORNER STORE", 1000, 0)] + TRIP[:1] + LATER, force=True)["outcome"] == "would_lose_tags", "a linked repayment is never dropped, even with force")
+
 print("FAILURES: %d" % failures)
 sys.exit(1 if failures else 0)

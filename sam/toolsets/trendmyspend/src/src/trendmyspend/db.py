@@ -137,7 +137,72 @@ def _make_room_for_csv(con, account_id, start, end):
     return removed, newer
 
 
+class _UserMarksAtRisk(Exception):
+    """Raised inside the load so that it rolls back."""
+
+
+def _take_user_marks(con, account_id):
+    """What a person recorded on this account's rows: claim tags, manual categories and repayments linked to a deposit.
+    The repayment links are lifted out while rows are replaced; _put_back_user_marks restores them."""
+    marks = [dict(r) for r in con.execute(
+        "SELECT id, txn_date, description_raw, amount_cents, reimbursement_status, claim_label, category, category_source, confidence, beneficiary"
+        " FROM transactions WHERE account_id=? AND (reimbursement_status!='none' OR claim_label IS NOT NULL OR category_source='manual'"
+        " OR id IN (SELECT deposit_txn_id FROM reimbursements)) ORDER BY txn_date, id", (account_id,))]
+    for m in marks:
+        m["links"] = [tuple(r) for r in con.execute("SELECT id, claim_label, amount_cents, recorded_at, note FROM reimbursements WHERE deposit_txn_id=?", (m["id"],))]
+        con.execute("DELETE FROM reimbursements WHERE deposit_txn_id=?", (m["id"],))
+    return marks
+
+
+def _put_back_user_marks(con, marks, statement_id, force, day_tolerance=2):
+    """Move the marks of replaced rows to the same transaction in the new statement: same text and amount, same day first,
+    then within a few days. Returns (marks moved, marks dropped). A mark with no counterpart stops the load, unless force
+    is set; a repayment whose deposit is missing always stops it."""
+    def key(r):
+        return _norm(r["description_raw"]), r["amount_cents"]
+    free = collections.defaultdict(list)
+    for r in con.execute("SELECT id, txn_date, description_raw, amount_cents FROM transactions WHERE statement_id=? ORDER BY txn_date, id", (statement_id,)):
+        free[key(r)].append((dt.date.fromisoformat(r["txn_date"]), r["id"]))
+    target, gone = {}, []
+    for m in marks:
+        if con.execute("SELECT 1 FROM transactions WHERE id=?", (m["id"],)).fetchone():
+            target[m["id"]] = m["id"]
+        else:
+            gone.append(m)
+    for tolerance in (0, day_tolerance):
+        for m in gone:
+            day = dt.date.fromisoformat(m["txn_date"])
+            near = [c for c in free[key(m)] if abs((c[0] - day).days) <= tolerance]
+            if m["id"] not in target and near:
+                best = min(near, key=lambda c: (abs((c[0] - day).days), c))
+                free[key(m)].remove(best)
+                target[m["id"]] = best[1]
+    lost = [m for m in gone if m["id"] not in target]
+    if any(m["links"] for m in lost) or (lost and not force):
+        raise _UserMarksAtRisk([{"date": m["txn_date"], "claim_label": m["claim_label"], "repayment_linked": bool(m["links"])} for m in lost])
+    for m in marks:
+        new_id = target.get(m["id"])
+        if new_id is not None and new_id != m["id"]:
+            con.execute("UPDATE transactions SET reimbursement_status=?, claim_label=? WHERE id=?", (m["reimbursement_status"], m["claim_label"], new_id))
+            if m["category_source"] == "manual":
+                con.execute("UPDATE transactions SET category=?, category_source='manual', confidence=?, beneficiary=? WHERE id=?",
+                            (m["category"], m["confidence"], m["beneficiary"], new_id))
+        for link_id, label, amount, recorded_at, note in m["links"]:
+            con.execute("INSERT INTO reimbursements(id, claim_label, deposit_txn_id, amount_cents, recorded_at, note) VALUES (?,?,?,?,?,?)",
+                        (link_id, label, new_id, amount, recorded_at, note))
+    return len(gone) - len(lost), len(lost)
+
+
 def ingest(con, parsed, sha, filename, owners, categories, today, force=False, settings=None):
+    """Load one parsed statement in a single transaction. Tags on rows it replaces move to the new rows."""
+    try:
+        return _load(con, parsed, sha, filename, owners, categories, today, force, settings)
+    except _UserMarksAtRisk as e:
+        return {"outcome": "would_lose_tags", "rows_at_risk": e.args[0],
+                "reason": "this file replaces rows that carry a claim tag, manual category or linked repayment, and does not contain those transactions; nothing was loaded"}
+
+
+def _load(con, parsed, sha, filename, owners, categories, today, force, settings):
     existing = con.execute("SELECT id FROM statements WHERE sha256=?", (sha,)).fetchone()
     if existing and not force:
         return {"outcome": "skipped", "reason": "already ingested", "statement_id": existing["id"]}
@@ -152,6 +217,7 @@ def ingest(con, parsed, sha, filename, owners, categories, today, force=False, s
     cover = _cover_start(fmt, start)
     hh_cats = {c["name"] for c in categories if c.get("household_default")}
     with con:
+        marks = _take_user_marks(con, acct)
         if existing:
             con.execute("DELETE FROM statements WHERE id=?", (existing["id"],))
         _ensure_account(con, parsed, owners)
@@ -210,10 +276,11 @@ def ingest(con, parsed, sha, filename, owners, categories, today, force=False, s
                  "household" if preset in hh_cats else "personal", ttype, preset, "rule" if preset else None,
                  1 if reason else 0, reason))
             by_type[ttype] += 1
+        tags_moved, tags_dropped = _put_back_user_marks(con, marks, sid, force)
     return {"outcome": "ingested", "statement_id": sid, "account": acct, "format": fmt, "source": source,
             "period": [_iso(start), _iso(end)], "covers": [_iso(cover), _iso(end)], "rows_in_file": len(txns), "rows_inserted": len(keep),
             "rows_skipped_covered_by_pdf": skipped, "rows_skipped_covered_by_newer_csv": skipped_newer,
-            "older_csv_rows_replaced": replaced, "overlap_with_other_source": overlap,
+            "older_csv_rows_replaced": replaced, "tags_carried_over": tags_moved, "tags_dropped": tags_dropped, "overlap_with_other_source": overlap,
             "by_type": dict(by_type), "checks": checks}
 
 

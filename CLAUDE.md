@@ -37,6 +37,7 @@ Read `README.md` for the user-facing picture and `docs/ARCHITECTURE.md` for how 
 - Ingest is idempotent by file SHA-256. A statement that fails its own reconciliation checks is refused and reported.
   A refused file is not retried by later scans; an explicit `ingest_statement` on its path tries it again.
 - Overlapping TD CSV exports: per day, the export with the latest end date wins, whatever the load order.
+- Replacing rows must never silently lose what a person recorded on them (claim tags, manual categories, linked repayments).
 - `scan` starts a run record and `finalize` closes it (`runs`, `run_files`). Anything else that loads files should do the same.
 - The decision model receives only the cleaned merchant string. Answers under 0.8 confidence, or "Unsure", are never saved.
 - Reports are one HTML file: Python embeds JSON, vanilla JS renders and filters in the browser. No external scripts, fonts or

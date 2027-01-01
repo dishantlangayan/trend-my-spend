@@ -59,7 +59,7 @@ async def ingest_statement(self, path: str, project_dir: str = "", force: bool =
     Args:
         path: Full path of the statement PDF or bank CSV.
         project_dir: Absolute path of the TrendMySpend project folder.
-        force: Re-ingest even if this exact file was loaded before.
+        force: Re-ingest even if this exact file was loaded before, and load a file whose outcome was would_lose_tags, dropping those tags.
     """
     return _wrap(lambda: ops.ingest_one(config.resolve_project_dir(project_dir, tool_config), path, force), "ingest complete")
 

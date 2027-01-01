@@ -33,6 +33,11 @@ itself, such as a CSV with no account mapped, stays new and is tried again.
 When TD CSV exports overlap, the export with the latest end date wins for each day it covers. Loading an older export only fills in
 days that no newer export covers, so the order in which files are loaded does not matter.
 
+When a newer export or a PDF statement replaces rows, claim tags, manual categories and linked repayments move to the same
+transaction in the new file (same text and amount, within two days). If one has no counterpart, the file is not loaded and the
+outcome is `would_lose_tags`; it is tried again on later runs, and `force` loads it without those tags. A repayment whose deposit
+is missing is never dropped.
+
 ## Run records
 
 Each scan starts a row in `runs`; each file's outcome goes to `run_files`; `finalize_ingest` closes the run as `loaded`,
