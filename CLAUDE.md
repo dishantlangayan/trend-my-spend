@@ -35,6 +35,9 @@ Read `README.md` for the user-facing picture and `docs/ARCHITECTURE.md` for how 
 - Categorization precedence: merchant map (user answers, then model answers) > ordered regex rules in `config/rules.json` >
   uncategorized. `category_source = manual` is never overwritten. A rule may carry a `type` to retype rows (one way).
 - Ingest is idempotent by file SHA-256. A statement that fails its own reconciliation checks is refused and reported.
+  A refused file is not retried by later scans; an explicit `ingest_statement` on its path tries it again.
+- Overlapping TD CSV exports: per day, the export with the latest end date wins, whatever the load order.
+- `scan` starts a run record and `finalize` closes it (`runs`, `run_files`). Anything else that loads files should do the same.
 - The decision model receives only the cleaned merchant string. Answers under 0.8 confidence, or "Unsure", are never saved.
 - Reports are one HTML file: Python embeds JSON, vanilla JS renders and filters in the browser. No external scripts, fonts or
   images. Anything embedded in the page must be escaped (`</script>`); render untrusted text with `textContent` or `esc()`.

@@ -48,7 +48,18 @@ CREATE TABLE IF NOT EXISTS merchant_suggestions(
 CREATE TABLE IF NOT EXISTS transfer_links(
   bank_txn_id INTEGER PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,
   card_txn_id INTEGER NOT NULL UNIQUE REFERENCES transactions(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS runs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT NOT NULL, finished_at TEXT,
+  status TEXT NOT NULL DEFAULT 'started', still_refused TEXT NOT NULL DEFAULT '[]', report_month TEXT);
+CREATE TABLE IF NOT EXISTS run_files(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL, sha256 TEXT, outcome TEXT NOT NULL, reason TEXT, month TEXT, recorded_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_run_files_sha ON run_files(sha256);
 """
+
+# The file itself is the problem, so trying the same bytes again cannot help. Other errors (an account that is not mapped
+# yet, a locked database) can be fixed outside the file, so those files stay new.
+REFUSED_OUTCOMES = ("failed_reconciliation", "failed_to_parse")
 
 LINK_REASONS = ("transfer to a card with no matching card payment (is that card's statement loaded?)",
                 "card payment with no matching bank transfer (paid from another account?)")
@@ -110,6 +121,22 @@ def _pdf_cover_ranges(con, account_id):
             for r in con.execute("SELECT cover_start, period_end FROM statements WHERE account_id=? AND source='pdf'", (account_id,))]
 
 
+def _make_room_for_csv(con, account_id, start, end):
+    """For each day the export with the latest end date wins. Removes the days this export supersedes from older exports
+    and returns (rows removed, date ranges that newer exports already cover). The statements rows stay, so an older file
+    is still known as loaded and is not picked up again."""
+    removed, newer = 0, []
+    for s in con.execute("SELECT id, period_start, period_end FROM statements WHERE account_id=? AND source='csv'", (account_id,)).fetchall():
+        if s["period_end"] > _iso(end):
+            newer.append((dt.date.fromisoformat(s["period_start"]), dt.date.fromisoformat(s["period_end"])))
+            continue
+        n = con.execute("DELETE FROM transactions WHERE statement_id=? AND txn_date BETWEEN ? AND ?", (s["id"], _iso(start), _iso(end))).rowcount
+        if n:
+            con.execute("UPDATE statements SET row_count=(SELECT COUNT(*) FROM transactions WHERE statement_id=?) WHERE id=?", (s["id"], s["id"]))
+            removed += n
+    return removed, newer
+
+
 def ingest(con, parsed, sha, filename, owners, categories, today, force=False, settings=None):
     existing = con.execute("SELECT id FROM statements WHERE sha256=?", (sha,)).fetchone()
     if existing and not force:
@@ -129,10 +156,12 @@ def ingest(con, parsed, sha, filename, owners, categories, today, force=False, s
             con.execute("DELETE FROM statements WHERE id=?", (existing["id"],))
         _ensure_account(con, parsed, owners)
         txns = parsed["txns"]
+        replaced = skipped_newer = 0
         if source == "csv":
-            con.execute("DELETE FROM statements WHERE account_id=? AND source='csv'", (acct,))  # newer export replaces older
+            replaced, newer = _make_room_for_csv(con, acct, start, end)
             ranges = _pdf_cover_ranges(con, acct)
-            keep = [t for t in txns if not any(a <= t.txn_date <= b for a, b in ranges)]
+            not_in_pdf = [t for t in txns if not any(a <= t.txn_date <= b for a, b in ranges)]
+            keep = [t for t in not_in_pdf if not any(a <= t.txn_date <= b for a, b in newer)]
             pdf_rows = []
             for a, b in ranges:
                 pdf_rows += [(r["txn_date"], r["description_raw"], r["amount_cents"]) for r in con.execute(
@@ -140,7 +169,7 @@ def ingest(con, parsed, sha, filename, owners, categories, today, force=False, s
                     "WHERE t.account_id=? AND s.source='pdf' AND t.txn_date BETWEEN ? AND ?", (acct, _iso(a), _iso(b)))]
             csv_in_ranges = [t for t in txns if any(a <= t.txn_date <= b for a, b in ranges)]
             overlap = compare_rows([(_iso(t.txn_date), t.description, cents(t.amount)) for t in csv_in_ranges], pdf_rows) if csv_in_ranges else None
-            skipped = len(txns) - len(keep)
+            skipped, skipped_newer = len(txns) - len(not_in_pdf), len(not_in_pdf) - len(keep)
         else:
             old = [r["id"] for r in con.execute(
                 "SELECT t.id FROM transactions t JOIN statements s ON s.id=t.statement_id "
@@ -155,7 +184,8 @@ def ingest(con, parsed, sha, filename, owners, categories, today, force=False, s
                 chunk = old[i:i + 500]
                 con.execute("DELETE FROM transactions WHERE id IN (%s)" % ",".join("?" * len(chunk)), chunk)
             keep, skipped = txns, 0
-        notes = {"checks": checks, "overlap_with_other_source": overlap, "rows_in_file": len(txns), "rows_skipped_covered_by_pdf": skipped}
+        notes = {"checks": checks, "overlap_with_other_source": overlap, "rows_in_file": len(txns), "rows_skipped_covered_by_pdf": skipped,
+                 "rows_skipped_covered_by_newer_csv": skipped_newer, "older_csv_rows_replaced": replaced}
         cur = con.execute(
             "INSERT INTO statements(account_id, source, format, filename, sha256, period_start, period_end, cover_start,"
             " opening_cents, closing_cents, row_count, ingested_at, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -181,8 +211,9 @@ def ingest(con, parsed, sha, filename, owners, categories, today, force=False, s
                  1 if reason else 0, reason))
             by_type[ttype] += 1
     return {"outcome": "ingested", "statement_id": sid, "account": acct, "format": fmt, "source": source,
-            "period": [_iso(start), _iso(end)], "rows_in_file": len(txns), "rows_inserted": len(keep),
-            "rows_skipped_covered_by_pdf": skipped, "overlap_with_other_source": overlap,
+            "period": [_iso(start), _iso(end)], "covers": [_iso(cover), _iso(end)], "rows_in_file": len(txns), "rows_inserted": len(keep),
+            "rows_skipped_covered_by_pdf": skipped, "rows_skipped_covered_by_newer_csv": skipped_newer,
+            "older_csv_rows_replaced": replaced, "overlap_with_other_source": overlap,
             "by_type": dict(by_type), "checks": checks}
 
 
@@ -235,6 +266,80 @@ def _month_bounds(month):
     first = dt.date(y, m, 1)
     last = (dt.date(y + (m == 12), (m % 12) + 1, 1) - dt.timedelta(days=1))
     return first, last
+
+
+def statement_month(start, end):
+    """The month a statement is mainly about: the latest month it covers at least half of, else the one it covers most."""
+    days = collections.Counter((start + dt.timedelta(days=i)).strftime("%Y-%m") for i in range((end - start).days + 1))
+    def length(m):
+        return (_month_bounds(m)[1] - _month_bounds(m)[0]).days + 1
+    half = [m for m, n in days.items() if 2 * n >= length(m)]
+    return max(half) if half else max(days, key=lambda m: (days[m], m))
+
+
+def _now():
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def start_run(con, still_refused=()):
+    """Open the record of one run. A run that was never finalized is marked interrupted."""
+    with con:
+        con.execute("UPDATE runs SET status='interrupted' WHERE finished_at IS NULL")
+        return con.execute("INSERT INTO runs(started_at, still_refused) VALUES (?,?)", (_now(), json.dumps(list(still_refused)))).lastrowid
+
+
+def open_run(con):
+    """Id of the run in progress, or None."""
+    r = con.execute("SELECT id, finished_at FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+    return r["id"] if r and not r["finished_at"] else None
+
+
+def record_file(con, filename, sha, outcome, reason=None, month=None):
+    run_id = open_run(con) or start_run(con)
+    with con:
+        con.execute("INSERT INTO run_files(run_id, filename, sha256, outcome, reason, month, recorded_at) VALUES (?,?,?,?,?,?,?)",
+                    (run_id, filename, sha, outcome, reason, month, _now()))
+
+
+def last_outcomes(con):
+    """{sha256: latest recorded outcome} for every file a run has dealt with."""
+    return {r["sha256"]: r["outcome"] for r in con.execute("SELECT sha256, outcome FROM run_files WHERE sha256 IS NOT NULL ORDER BY id")}
+
+
+def run_record(con, run_id):
+    r = dict(con.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone())
+    r["still_refused"] = json.loads(r["still_refused"])
+    r["files"] = [dict(f) for f in con.execute("SELECT filename, outcome, reason, month FROM run_files WHERE run_id=? ORDER BY id", (run_id,))]
+    return r
+
+
+def finish_run(con):
+    """Close the run in progress and return its record, or None when no run is open."""
+    run_id = open_run(con)
+    if run_id is None:
+        return None
+    outcomes = [r["outcome"] for r in con.execute("SELECT outcome FROM run_files WHERE run_id=?", (run_id,))]
+    if any(o not in ("ingested", "skipped") for o in outcomes):
+        status = "needs_attention"
+    else:
+        status = "loaded" if "ingested" in outcomes else "nothing_new"
+    with con:
+        con.execute("UPDATE runs SET finished_at=?, status=? WHERE id=?", (_now(), status, run_id))
+    return run_record(con, run_id)
+
+
+def loaded_month(con):
+    """Latest month among files loaded by the latest run, or None if it loaded nothing. Files of earlier runs that
+    stopped before their monthly report was built count too, so a crash does not lose their report."""
+    return con.execute(
+        "SELECT MAX(month) FROM run_files WHERE outcome='ingested' AND run_id > COALESCE((SELECT MAX(id) FROM runs "
+        "WHERE report_month IS NOT NULL AND id < (SELECT MAX(id) FROM runs)), 0)").fetchone()[0]
+
+
+def record_report(con, month):
+    """Note the first monthly report built after the latest run; later ad hoc reports do not change the record."""
+    with con:
+        con.execute("UPDATE runs SET report_month=? WHERE id=(SELECT MAX(id) FROM runs) AND report_month IS NULL", (month,))
 
 
 def coverage(con, month, today):

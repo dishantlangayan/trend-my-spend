@@ -41,7 +41,7 @@ async def init_project(self, project_dir: str = "", tool_config: dict = None) ->
 
 @TrendMySpendTools.register_tool
 async def scan_statements(self, project_dir: str = "", statements_dir: str = "", month: str = "", match: str = "", tool_config: dict = None) -> ToolResult:
-    """List statement files in the statements folder and all its sub-folders with detected format, period and ingest status. Files are identified by content, so folder and file names do not matter.
+    """List statement files in the statements folder and all its sub-folders with detected format, period and ingest status. Files are identified by content, so folder and file names do not matter. Starts a new run record. Files refused by an earlier run are listed in refused_files and left out of paths_to_ingest.
 
     Args:
         project_dir: Absolute path of the TrendMySpend project folder.
@@ -54,7 +54,7 @@ async def scan_statements(self, project_dir: str = "", statements_dir: str = "",
 
 @TrendMySpendTools.register_tool
 async def ingest_statement(self, path: str, project_dir: str = "", force: bool = False, tool_config: dict = None) -> ToolResult:
-    """Parse one statement file, check it reconciles to its own totals, and load it into the database.
+    """Parse one statement file, check it reconciles to its own totals, and load it into the database. The outcome is added to the run record. Calling it on a file listed in refused_files tries that file again.
 
     Args:
         path: Full path of the statement PDF or bank CSV.
@@ -66,7 +66,7 @@ async def ingest_statement(self, path: str, project_dir: str = "", force: bool =
 
 @TrendMySpendTools.register_tool
 async def finalize_ingest(self, project_dir: str = "", month: str = "", tool_config: dict = None) -> ToolResult:
-    """Match bank transfers to card payments and report a database summary and, for a month, statement coverage.
+    """Match bank transfers to card payments and report a database summary and, for a month, statement coverage. Closes the run record and returns it as run: status (loaded, nothing_new or needs_attention), each file's outcome, and files still refused from earlier runs.
 
     Args:
         project_dir: Absolute path of the TrendMySpend project folder.
@@ -244,7 +244,7 @@ async def generate_monthly_report(self, month: str = "", project_dir: str = "", 
     """Build the self-contained HTML spend report for one month and save it in the project's reports folder. The page has Me / Partner / Both and Personal / Household filters and works offline.
 
     Args:
-        month: Month to report on, formatted YYYY-MM. Leave empty for the latest finished month that has data.
+        month: Month to report on, formatted YYYY-MM. Leave empty for the month of the statements just loaded, or the latest finished month that has data if the last run loaded nothing.
         project_dir: Absolute path of the TrendMySpend project folder.
     """
     return _wrap(lambda: ops.generate_monthly_report(config.resolve_project_dir(project_dir, tool_config), month), "report written")
@@ -255,7 +255,7 @@ async def generate_yearly_report(self, year: int = 0, project_dir: str = "", too
     """Build the self-contained HTML yearly spend report (January through the latest month with data) and save it in the project's reports folder. It has the same Me / Partner / Both, Personal / Household and Show income controls as the monthly report, with month-by-month trends, category by month, top merchants (refunds netted by brand) and statement coverage.
 
     Args:
-        year: Four-digit year to report on, for example 2026. Leave 0 for the year of the latest finished month with data.
+        year: Four-digit year to report on, for example 2026. Leave 0 for the year of the statements just loaded, or of the latest finished month with data if the last run loaded nothing.
         project_dir: Absolute path of the TrendMySpend project folder.
     """
     return _wrap(lambda: ops.generate_yearly_report(config.resolve_project_dir(project_dir, tool_config), year), "yearly report written")

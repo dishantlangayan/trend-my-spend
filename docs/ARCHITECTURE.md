@@ -18,13 +18,27 @@ decision node in `tms-categorize`, which sees one cleaned merchant string at a t
 `accounts`, `statements` (one row per loaded file, with SHA-256, period and the dates it covers), `transactions`
 (amount in cents, debit-positive; `txn_type`, `category`, `category_source`, `paid_by`, `beneficiary`, `reimbursement_status`,
 `claim_label`), `transfer_links` (bank transfers matched to card payments), `merchant_map` (answers by merchant, origin user or
-llm), `reimbursements` (amounts linked to payroll deposits).
+llm), `reimbursements` (amounts linked to payroll deposits), `runs` and `run_files` (what each run did, see below).
 
 ## Ingest
 
 Each parser identifies a statement by its content, extracts rows, and returns checks that must reconcile to the statement's
 own summary (previous balance plus rows equals new balance, credits equal payments plus credits, and so on). A file that fails is
 refused with the failing checks. Coverage is tracked per account and day, so reports can say which months are incomplete.
+
+A refused file (it does not reconcile, or cannot be parsed) is remembered by content hash and left out of later runs until you
+ask for that file again. A corrected copy has a different hash, so it is picked up as new. A file that failed for a reason outside
+itself, such as a CSV with no account mapped, stays new and is tried again.
+
+When TD CSV exports overlap, the export with the latest end date wins for each day it covers. Loading an older export only fills in
+days that no newer export covers, so the order in which files are loaded does not matter.
+
+## Run records
+
+Each scan starts a row in `runs`; each file's outcome goes to `run_files`; `finalize_ingest` closes the run as `loaded`,
+`nothing_new` or `needs_attention`. A run that never got that far is marked `interrupted` when the next one starts, and
+`report_month` stays empty until the monthly report is built. With no month given, the report covers the latest month among the
+files just loaded (a statement counts for the latest month it covers at least half of), else the latest finished month with data.
 
 ## Categorization
 

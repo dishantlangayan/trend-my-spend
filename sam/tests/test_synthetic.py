@@ -71,5 +71,109 @@ ok(m["month"] == "2026-10" and os.path.exists(m["path"]) and y["year"] == 2026 a
 for p in (m["path"], y["path"]):
     html = open(p, encoding="utf-8").read()
     ok(not re.search(r"""(src|href)\s*=\s*["']https?://""", html) and html.count("</script>") == 1 and 'id="f-income"' in html, "%s is self-contained with the income switch" % os.path.basename(p))
+# ---------- unattended runs (each case gets its own empty project) ----------
+def project(accounts=(("Invented A", "demo_a"), ("Invented B", "demo_b"))):
+    p = tempfile.mkdtemp(prefix="tms_run_")
+    ops.init_project(p)
+    os.makedirs(os.path.join(p, "statements"))
+    with open(os.path.join(p, "config", "accounts.json"), "w") as f:
+        json.dump({"csv_sources": [{"filename_regex": rx, "account": a} for rx, a in accounts]}, f)
+    return p
+
+def write_csv(p, name, first, last, desc="CORNER STORE", broken=False):
+    """One invented 10.00 purchase a day from first to last; broken=True puts a break in the running balance."""
+    day, end, bal, lines = dt.date.fromisoformat(first), dt.date.fromisoformat(last), 100000, []
+    while day <= end:
+        bal -= 1000
+        lines.append('"%s","%s","10.00",,"%.2f"' % (day, desc, (bal + (500 if broken and len(lines) == 1 else 0)) / 100))
+        day += dt.timedelta(days=1)
+    path = os.path.join(p, "statements", name)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return path
+
+def run(p):
+    """What the workflow does, minus the categorizing. Returns (scan, outcomes, finalize, monthly report)."""
+    scanned = ops.scan(p)
+    outcomes = [ops.ingest_one(p, x, today=TODAY)["outcome"] for x in scanned["paths_to_ingest"]]
+    return scanned, outcomes, ops.finalize(p, today=TODAY), ops.generate_monthly_report(p, today=TODAY)
+
+def rows(p, sql):
+    con = db.connect(config.db_path(p))
+    try:
+        return [tuple(r) for r in con.execute(sql)]
+    finally:
+        con.close()
+
+BY_MONTH = "SELECT substr(txn_date,1,7), COUNT(*), MIN(merchant_norm), MAX(merchant_norm) FROM transactions GROUP BY 1 ORDER BY 1"
+
+# 1. the report covers the month of the file that was loaded
+p = project()
+write_csv(p, "Invented A oct.csv", "2026-10-01", "2026-10-31")
+ok(run(p)[3]["month"] == "2026-10", "first run reports on the month it loaded")
+write_csv(p, "Invented B mar.csv", "2026-03-01", "2026-03-31")
+ok(run(p)[3]["month"] == "2026-03", "a March file dropped after October gets the March report")
+ok(ops.generate_monthly_report(p, today=TODAY)["month"] == "2026-03" and ops.generate_monthly_report(p, "2026-10", today=TODAY)["month"] == "2026-10", "asking again gives the same month, and a named month always wins")
+ok(run(p)[3]["month"] == "2026-10", "a run that loads nothing falls back to the latest finished month")
+write_csv(p, "Invented B 2025.csv", "2025-06-01", "2025-06-30")
+ops.ingest_one(p, ops.scan(p)["paths_to_ingest"][0], today=TODAY)  # this run stops before finalize and reports
+scanned, outcomes, fin, rep = run(p)
+ok(outcomes == [] and rep["month"] == "2025-06" and ops.generate_yearly_report(p, today=TODAY)["year"] == 2025, "the run after an interrupted one still builds the report (and year) for the file that was loaded")
+sm = lambda a, b: db.statement_month(dt.date.fromisoformat(a), dt.date.fromisoformat(b))
+ok([sm("2026-03-10", "2026-04-09"), sm("2026-01-01", "2026-11-07"), sm("2026-10-01", "2026-10-30"), sm("2026-11-01", "2026-11-05"), sm("2025-12-20", "2026-01-10")]
+   == ["2026-03", "2026-10", "2026-10", "2026-11", "2025-12"], "a statement that spans months counts for the right one")
+
+# 2. a refused file is not tried again by itself
+p = project()
+bad = write_csv(p, "Invented A bad.csv", "2026-05-01", "2026-05-10", broken=True)
+garbled = os.path.join(p, "statements", "Invented B garbled.csv")
+with open(garbled, "w") as f:
+    f.write('"2026-05-01","CORNER STORE","10.00",,"90.00"\n"2026-05-02","CORNER STORE","ten",,"80.00"\n')
+write_csv(p, "Invented A good.csv", "2026-06-01", "2026-06-30")
+scanned, outcomes, fin, rep = run(p)
+ok(sorted(outcomes) == ["failed_reconciliation", "failed_to_parse", "ingested"] and fin["run"]["status"] == "needs_attention", "two bad files are refused and the good one still loads")
+scanned, outcomes, fin, rep = run(p)
+ok(outcomes == [] and sorted(f["outcome"] for f in scanned["refused_files"]) == ["failed_reconciliation", "failed_to_parse"], "the next run does not try them again but still lists them")
+ok(fin["run"]["status"] == "nothing_new" and fin["run"]["still_refused"] == ["Invented A bad.csv", "Invented B garbled.csv"], "the run record names the files still refused")
+ok(ops.ingest_one(p, bad, today=TODAY)["outcome"] == "failed_reconciliation", "naming a refused file tries it again")
+write_csv(p, "Invented A bad.csv", "2026-05-01", "2026-05-10")
+ok([os.path.basename(x) for x in ops.scan(p)["paths_to_ingest"]] == ["Invented A bad.csv"], "a corrected copy counts as new")
+p = project(accounts=())
+write_csv(p, "Invented A.csv", "2026-05-01", "2026-05-31")
+try:
+    ops.ingest_one(p, ops.scan(p)["paths_to_ingest"][0], today=TODAY)
+    raised = False
+except ValueError:
+    raised = True
+ok(raised and len(ops.scan(p)["paths_to_ingest"]) == 1 and ops.run_history(p)[1]["files"][0]["outcome"] == "error", "a file with no account mapped is recorded as an error and stays new, so it loads once the mapping is added")
+
+# 3. an older TD CSV never removes newer data, whatever the load order
+older, newer = ("Invented A 1.csv", "2026-03-01", "2026-05-15", "OLD EXPORT"), ("Invented A 2.csv", "2026-05-01", "2026-06-30", "NEW EXPORT")
+want = [("2026-03", 31, "OLD EXPORT", "OLD EXPORT"), ("2026-04", 30, "OLD EXPORT", "OLD EXPORT"), ("2026-05", 31, "NEW EXPORT", "NEW EXPORT"), ("2026-06", 30, "NEW EXPORT", "NEW EXPORT")]
+for label, order in (("older file last", (newer, older)), ("newer file last", (older, newer))):
+    p = project()
+    res = [ops.ingest_one(p, write_csv(p, *x), today=TODAY) for x in order]
+    ok(rows(p, BY_MONTH) == want, "%s: newer export wins where they overlap, the other days are kept" % label)
+    ok(ops.scan(p)["paths_to_ingest"] == [] and rows(p, "SELECT SUM(row_count) FROM statements") == [(122,)], "%s: neither file is picked up again and row counts add up" % label)
+    ok((res[1]["rows_skipped_covered_by_newer_csv"], res[1]["older_csv_rows_replaced"]) == ((15, 0) if order[1] is older else (0, 15)), "%s: the result says what was skipped or replaced" % label)
+p = project()
+ops.ingest_one(p, write_csv(p, "Invented A 2.csv", "2026-01-01", "2026-06-30", "NEW EXPORT"), today=TODAY)
+res = ops.ingest_one(p, write_csv(p, "Invented A 1.csv", "2026-02-01", "2026-02-28", "OLD EXPORT"), today=TODAY)
+ok(res["outcome"] == "ingested" and res["rows_inserted"] == 0 and len(rows(p, "SELECT id FROM transactions WHERE merchant_norm='NEW EXPORT'")) == 181, "an older export with nothing to add changes nothing")
+
+# 4. every run leaves a record
+p = project()
+write_csv(p, "Invented A.csv", "2026-05-01", "2026-05-31")
+with open(os.path.join(p, "statements", "notes.csv"), "w") as f:
+    f.write("not,a,statement\n")
+run(p); run(p)
+ops.scan(p)
+ops.scan(p)
+h = ops.run_history(p)
+ok([r["status"] for r in h] == ["started", "interrupted", "nothing_new", "needs_attention"], "each run keeps its outcome, and one that stops early is marked interrupted: %s" % [r["status"] for r in h])
+ok(sorted((f["filename"], f["outcome"], f["month"]) for f in h[3]["files"]) == [("Invented A.csv", "ingested", "2026-05"), ("notes.csv", "unrecognized", None)] and h[3]["report_month"] == "2026-05",
+   "the record holds each file's outcome and the month reported")
+ok(h[2]["files"] == [] and ops.run_history(p, limit=1)[0]["id"] == h[0]["id"], "an unrecognized file is recorded once, not on every run")
+
 print("FAILURES: %d" % failures)
 sys.exit(1 if failures else 0)
