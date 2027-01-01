@@ -25,7 +25,8 @@ Read `README.md` for the user-facing picture and `docs/ARCHITECTURE.md` for how 
   `categorize.py` and `default_rules.py` (rules, merchant map, decision-model answers), `reimburse.py`, `report.py` with
   `report_html.py` and `report_year_html.py` (self-contained HTML reports), `analyze.py` (read-only queries).
 - `sam/workflows/tms-analyze-statements`, `tms-categorize`; `sam/agents/tms-steward` (writes), `tms-analyst` (read-only by prompt).
-- `sam/tests/test_synthetic.py` is the public test. `sam/tests/private/` is git-ignored (needs real statements).
+- `scripts/watch_statements.py` (folder watcher, standard library only) and `scripts/sam_events.py` (the only code that knows SAM's broker).
+- `sam/tests/test_synthetic.py` and `test_watcher.py` are the public tests. `sam/tests/private/` is git-ignored (needs real statements).
 
 ## Conventions
 
@@ -50,6 +51,8 @@ Read `README.md` for the user-facing picture and `docs/ARCHITECTURE.md` for how 
 ```bash
 python3 scripts/render_sam.py                                       # generate sam/agents/*.yaml and sam/workflows/*.yaml
 PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 sam/tests/test_synthetic.py
+PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 sam/tests/test_watcher.py
+python3 scripts/watch_statements.py check                           # what the watcher would send; sends nothing
 PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 -m trendmyspend --schema   # tool schemas (needs sam-tool-sdk)
 cd sam && sam config plan -m manifest.yaml && sam config apply -m manifest.yaml   # deploy; no --prune
 ```
