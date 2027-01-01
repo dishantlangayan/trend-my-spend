@@ -22,12 +22,14 @@ def init_project(project_dir):
 
 def scan(project_dir, statements_dir="", month="", match=""):
     """List statement files (in the statements folder and any sub-folders) with detected format, period, and whether each
-    still needs ingesting. `match` keeps only files whose relative path or detected format contains that text."""
+    still needs ingesting. `match` keeps only files whose relative path or detected format contains that text.
+    Starts a new run record. A file that was refused before is listed in refused_files, not in paths_to_ingest."""
     folder = config.statements_dir(project_dir, statements_dir)
     if not os.path.isdir(folder):
         raise FileNotFoundError("statements folder not found: %s" % folder)
     con = db.connect(config.db_path(project_dir))
     known = {r["sha256"]: r["id"] for r in con.execute("SELECT sha256, id FROM statements")}
+    outcomes = db.last_outcomes(con)
     con.close()
     window = _month_range(month) if month else None
     needle = (match or "").strip().lower()
@@ -50,14 +52,32 @@ def scan(project_dir, statements_dir="", month="", match=""):
             if window and (e < window[0] or s > window[1]):
                 continue
             sha = registry.sha256_file(path)
-            status = "ingested" if sha in known else ("duplicate_file" if sha in seen_sha else "new")
+            status = "ingested" if sha in known else "refused" if outcomes.get(sha) in db.REFUSED_OUTCOMES else ("duplicate_file" if sha in seen_sha else "new")
             seen_sha.setdefault(sha, rel)
             files.append({"file": rel, "path": path, "format": info["format"], "period": [s.isoformat(), e.isoformat()],
                           "sha256": sha, "status": status})
-    return {"statements_dir": folder, "month": month or None, "match": match or None, "files": files,
+    refused = [{"file": f["file"], "path": f["path"], "outcome": outcomes[f["sha256"]]} for f in files if f["status"] == "refused"]
+    run_id = _with_db(project_dir, lambda con: _start_run(con, refused, unrecognized, outcomes))
+    return {"run_id": run_id, "statements_dir": folder, "month": month or None, "match": match or None, "files": files,
             "paths_to_ingest": [f["path"] for f in files if f["status"] == "new"],
             "already_ingested": sum(1 for f in files if f["status"] == "ingested"),
-            "duplicate_files": [f["file"] for f in files if f["status"] == "duplicate_file"], "unrecognized": unrecognized}
+            "duplicate_files": [f["file"] for f in files if f["status"] == "duplicate_file"], "refused_files": refused, "unrecognized": unrecognized}
+
+
+def _start_run(con, refused, unrecognized, outcomes):
+    run_id = db.start_run(con, [f["file"] for f in refused])
+    for f in unrecognized:
+        sha = _sha_or_none(f["path"])
+        if sha is None or outcomes.get(sha) != "unrecognized":  # recorded once, not again on every run
+            db.record_file(con, f["file"], sha, "unrecognized", "no supported statement format matched")
+    return run_id
+
+
+def _sha_or_none(path):
+    try:
+        return registry.sha256_file(path)
+    except OSError:
+        return None
 
 
 def _csv_account(project_dir, filename):
@@ -68,6 +88,23 @@ def _csv_account(project_dir, filename):
 
 
 def ingest_one(project_dir, path, force=False, today=None):
+    """Load one file and add its outcome to the run record. Naming a refused file here tries it again."""
+    def record(outcome, reason=None, month=None):
+        _with_db(project_dir, lambda con: db.record_file(con, os.path.basename(path), _sha_or_none(path), outcome, reason, month))
+    try:
+        res = _ingest_file(project_dir, path, force, today)
+    except Exception as e:
+        try:
+            record("error", type(e).__name__)
+        except Exception:  # the record must not hide the original problem
+            pass
+        raise
+    month = db.statement_month(*map(dt.date.fromisoformat, res["covers"])) if res["outcome"] == "ingested" else None
+    record(res["outcome"], res.get("reason"), month)
+    return res
+
+
+def _ingest_file(project_dir, path, force, today):
     today = today or dt.date.today()
     if not os.path.isfile(path):
         raise FileNotFoundError("statement file not found: %s" % path)
@@ -76,7 +113,12 @@ def ingest_one(project_dir, path, force=False, today=None):
     if not info.get("format"):
         return {"outcome": "unrecognized", "file": name, "reason": info.get("reason")}
     csv_account = _csv_account(project_dir, name) if info["format"] == "td_bank_csv" else None
-    parsed = registry.parse(path, info["format"], csv_account)
+    try:
+        parsed = registry.parse(path, info["format"], csv_account)
+    except OSError:  # the file could not be read this time; not a verdict on its content
+        raise
+    except Exception as e:
+        return {"outcome": "failed_to_parse", "file": name, "reason": "the file could not be read as %s (%s); nothing was loaded" % (info["format"], type(e).__name__)}
     con = db.connect(config.db_path(project_dir))
     try:
         res = db.ingest(con, parsed, registry.sha256_file(path), name, config.load(project_dir, "owners"),
@@ -95,6 +137,7 @@ def finalize(project_dir, month="", today=None):
         out = {"transfer_matching": db.match_transfers(con), "summary": db.summary(con)}
         if month:
             out["coverage"] = db.coverage(con, month, today)
+        out["run"] = db.finish_run(con)
         return out
     finally:
         con.close()
@@ -176,12 +219,23 @@ def reimbursement_report(project_dir, as_of=""):
     return _with_db(project_dir, lambda con: reimburse.report(con, as_of or None))
 
 
+def run_history(project_dir, limit=20):
+    """The latest runs, newest first, each with its status, files and the month its report covered."""
+    return _with_db(project_dir, lambda con: [db.run_record(con, r["id"]) for r in con.execute("SELECT id FROM runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()])
+
+
 def generate_monthly_report(project_dir, month="", today=None):
-    return _with_db(project_dir, lambda con: report.write_monthly(con, project_dir, month, today))
+    """With no month: the month of the files just loaded, else the latest finished month with data."""
+    def build(con):
+        res = report.write_monthly(con, project_dir, month or db.loaded_month(con) or "", today)
+        db.record_report(con, res["month"])
+        return res
+    return _with_db(project_dir, build)
 
 
 def generate_yearly_report(project_dir, year=0, today=None):
-    return _with_db(project_dir, lambda con: report.write_yearly(con, project_dir, year, today))
+    """With no year: the year of the files just loaded, else the year of the latest finished month with data."""
+    return _with_db(project_dir, lambda con: report.write_yearly(con, project_dir, year or int((db.loaded_month(con) or "0")[:4]), today))
 
 
 def spend_query(project_dir, **kw):

@@ -104,6 +104,10 @@ spec:
     - Never invent numbers. Report only what the tools return. Amounts inside tool data are integer cents.
     - If an outcome is failed_reconciliation, show each failing check with its expected and actual values and
       stop. Do not retry with force and do not try to fix the file; ask the user what to do.
+    - If an outcome is failed_to_parse, say which file and the reason.
+    - If an outcome is would_lose_tags, nothing was loaded: show the dates and claims in rows_at_risk and ask the user what to do.
+    - finalize_ingest returns run, the record of this run. Name every file in run.still_refused: it was refused by an earlier run
+      and is not tried again by itself. Call ingest_statement with its path only when the user asks to try it again.
     - If a file is unrecognized, say which file and the reason.
     - Use force=true only when the user explicitly asks to re-ingest a file.
     - Do not recategorize anything the user did not ask about. Never send amounts, names or account numbers
