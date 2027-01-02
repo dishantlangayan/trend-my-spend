@@ -1,11 +1,12 @@
 """Project configuration: JSON files under <project>/config, with in-code defaults."""
 import json
 import os
+import tempfile
 
 from .default_rules import DEFAULT_BRANDS, DEFAULT_RULES
 
 DEFAULT_CATEGORIES = [
-    # name, group (spend / non_spend), household_default
+    # name, group (spend / non_spend), household_default, bill (a fixed bill: the app keeps it apart from everyday spending)
     {"name": "Groceries", "group": "spend", "household_default": True},
     {"name": "Dining & Takeout", "group": "spend", "household_default": False},
     {"name": "Transportation", "group": "spend", "household_default": False},
@@ -13,13 +14,13 @@ DEFAULT_CATEGORIES = [
     {"name": "Clothing & Accessories", "group": "spend", "household_default": False},
     {"name": "Shopping (General)", "group": "spend", "household_default": False},
     {"name": "Home & Furnishings", "group": "spend", "household_default": True},
-    {"name": "Utilities", "group": "spend", "household_default": True},
-    {"name": "Mortgage & Loans", "group": "spend", "household_default": True},
-    {"name": "Insurance", "group": "spend", "household_default": True},
+    {"name": "Utilities", "group": "spend", "household_default": True, "bill": True},
+    {"name": "Mortgage & Loans", "group": "spend", "household_default": True, "bill": True},
+    {"name": "Insurance", "group": "spend", "household_default": True, "bill": True},
     {"name": "Health & Personal Care", "group": "spend", "household_default": False},
-    {"name": "Subscriptions & Digital", "group": "spend", "household_default": False},
+    {"name": "Subscriptions & Digital", "group": "spend", "household_default": False, "bill": True},
     {"name": "Entertainment & Sports", "group": "spend", "household_default": False},
-    {"name": "Fees & Interest", "group": "spend", "household_default": False},
+    {"name": "Fees & Interest", "group": "spend", "household_default": False, "bill": True},
     {"name": "Other", "group": "spend", "household_default": False},
     {"name": "Income", "group": "non_spend", "household_default": False},
     {"name": "Transfers", "group": "non_spend", "household_default": False},
@@ -76,6 +77,28 @@ def load(project_dir, name):
         with open(path, encoding="utf-8") as f:
             return json.load(f)
     return DEFAULTS[name]
+
+
+def is_bill(category):
+    """Whether a category is a fixed bill. Config files written before this setting existed fall back to the defaults."""
+    if "bill" in category:
+        return bool(category["bill"])
+    return any(c.get("bill") for c in DEFAULT_CATEGORIES if c["name"] == category["name"])
+
+
+def save(project_dir, name, value):
+    """Replace one config file in a single step, so that a reader never sees half of it."""
+    folder = os.path.join(project_dir, "config")
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".%s-" % name, suffix=".json", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(value, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, os.path.join(folder, name + ".json"))
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 def write_defaults(project_dir):

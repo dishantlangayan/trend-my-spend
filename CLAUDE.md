@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-TrendMySpend: a personal spend-analysis app built on Solace Agent Mesh (SAM). Python toolset + two workflows + two agents.
+TrendMySpend: a personal spend-analysis app built on Solace Agent Mesh (SAM). Python toolset + two workflows + two agents + a local browser app.
 Read `README.md` for the user-facing picture and `docs/ARCHITECTURE.md` for how the pieces fit.
 
 ## Hard rules
@@ -26,7 +26,11 @@ Read `README.md` for the user-facing picture and `docs/ARCHITECTURE.md` for how 
   `report_html.py` and `report_year_html.py` (self-contained HTML reports), `analyze.py` (read-only queries).
 - `sam/workflows/tms-analyze-statements`, `tms-categorize`; `sam/agents/tms-steward` (writes), `tms-analyst` (read-only by prompt).
 - `scripts/watch_statements.py` (folder watcher, standard library only) and `scripts/sam_events.py` (the only code that knows SAM's broker).
-- `sam/tests/test_synthetic.py` and `test_watcher.py` are the public tests. `sam/tests/private/` is git-ignored (needs real statements).
+- `app/`: the browser app, standard library only. `core.py` loads the toolset's modules without the SAM SDK (so never import `ops`, the
+  parsers or `__main__` there), `data.py` (everything the page shows), `chat.py` (the only code that knows SAM's local address),
+  `server.py` (routes and access rules), `static/` (the page: Preact and htm vendored, no build step; figures in `calc.js`).
+  `trendmyspend/manage.py` holds every change a person makes in the app, each with what undo needs.
+- `sam/tests/test_synthetic.py`, `test_watcher.py` and `test_app.py` are the public tests. `sam/tests/private/` is git-ignored (needs real statements).
 
 ## Conventions
 
@@ -44,6 +48,10 @@ Read `README.md` for the user-facing picture and `docs/ARCHITECTURE.md` for how 
 - Reports are one HTML file: Python embeds JSON, vanilla JS renders and filters in the browser. No external scripts, fonts or
   images. Anything embedded in the page must be escaped (`</script>`); render untrusted text with `textContent` or `esc()`.
 - Reports and `spend_query` must surface statement gaps; never present a partial period as complete.
+- The app listens on 127.0.0.1 only. Keep the Host, Origin and `X-TrendMySpend` checks on every route, and the content security policy.
+- The app's dashboards and settings never call a model. In `chat.py` only the reply text may leave the module: SAM's stream also carries
+  the agent's instructions and tool results.
+- A new tool that writes goes into `toolsetExcludedTools` of `tms-analyst.yaml.tmpl` and `WRITE_TOOLS` in `app/chat.py` (`test_app.py` checks).
 - A tool returns problems as results (`ToolResult.error`), it does not raise through the SDK.
 
 ## Commands
@@ -52,6 +60,8 @@ Read `README.md` for the user-facing picture and `docs/ARCHITECTURE.md` for how 
 python3 scripts/render_sam.py                                       # generate sam/agents/*.yaml and sam/workflows/*.yaml
 PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 sam/tests/test_synthetic.py
 PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 sam/tests/test_watcher.py
+python3 sam/tests/test_app.py                                       # the app; the page's figures need Node
+python3 app                                                         # run the app at http://127.0.0.1:8765
 python3 scripts/watch_statements.py check                           # what the watcher would send; sends nothing
 PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 -m trendmyspend --schema   # tool schemas (needs sam-tool-sdk)
 cd sam && sam config plan -m manifest.yaml && sam config apply -m manifest.yaml   # deploy; no --prune
@@ -60,7 +70,7 @@ cd sam && sam config plan -m manifest.yaml && sam config apply -m manifest.yaml 
 ## Adding things
 
 - **Statement format:** new module in `parsers/` (`matches`, `find_period`, `parse` returning transactions and reconciliation
-  checks), register in `parsers/registry.py`, add an account-name case in the report JS `acctName()` helper in `report_html.py`.
+  checks), register in `parsers/registry.py`, add an account-name case in the report JS `acctName()` helper in `report_html.py` and in `account_name()` in `app/data.py`.
   Test it against a real statement locally, but add only invented fixtures to the repo.
 - **Tool:** add the function in `ops.py` (plain Python, testable), a thin `@TrendMySpendTools.register_tool` wrapper in
   `__main__.py` with a full docstring (the SDK builds the schema from it; `dict`, `list[X]`, str, int, float, bool only), and a

@@ -29,6 +29,7 @@ For the individual tools and workflow steps, see [docs/ARCHITECTURE.md](docs/ARC
 | Workflow `tms-categorize` | Asks a hosted decision model to categorize merchants the rules could not place. Only the cleaned merchant name is sent, never an amount, date, name or account number. Answers below 0.8 confidence are not saved. |
 | Agent `tms-steward` | You talk to it to load statements, review uncategorized merchants, tag reimbursable trips and record repayments. |
 | Agent `tms-analyst` | You talk to it to ask spending questions and get reports. Read-only. |
+| App (`app/`) | A page in your browser: dashboards for any year, sorting of new merchants, settings, and chat with `tms-analyst`. |
 
 Statement formats supported today: TD Aeroplan Visa (PDF), Walmart Rewards Mastercard (PDF), TD chequing (PDF and the web
 CSV export), Home Depot Canada card issued by Citi (PDF; only purchase rows have been checked against a real
@@ -114,6 +115,32 @@ This writes a fictional bank CSV. Add the two settings it prints (an account map
 ask tms-steward to analyze the statements. It leaves two restaurants uncategorized on purpose so you can see the review
 step.
 
+## The app
+
+```bash
+python3 app        # opens http://127.0.0.1:8765; Ctrl+C stops it
+```
+
+It needs Python 3.10 or later and nothing to install. Everything except the chat works without SAM Desktop.
+
+- **Overview:** a year and one of its months, with everyday spending apart from fixed bills. Pick any loaded year at the top. Click a
+  month, day, category or merchant to get to the transactions behind it. "Print or save PDF" prints what you see; choose "Save as PDF"
+  in the print window.
+- **Explore:** every category or merchant by month, coloured by how far it is from your usual.
+- **To sort:** merchants nothing could place, one at a time, with the decision model's best guess. Untick "Remember" to sort only what is waiting.
+- **Settings:** saved merchants and the names they are shown under, rules, which categories are fixed bills, who uses which card, and
+  statements (drop files here; the [folder watcher](#start-a-run-by-dropping-a-file) loads them).
+- **Ask a question:** chat with `tms-analyst`.
+
+"Usual" is the median of the six full months closest to the month you look at. When a month is missing statements, both sides count
+only the accounts and days that are loaded, so the comparison stays fair.
+
+The chat uses SAM Desktop's local address, which Solace does not document for this (tested on 2.542.1), so a SAM update may break it. The
+app then falls back to the documented `sam task send` command, where the answer arrives in one piece.
+
+If you deployed the agents before the app existed, run `python3 scripts/render_sam.py` and deploy again: `tms-analyst` then loses the
+tools that change data. The chat tells you while that is still to do.
+
 ## Sample prompts
 
 Say these to **tms-steward** (loads, categorizes, tags) or **tms-analyst** (questions and reports, read-only).
@@ -155,6 +182,9 @@ Answers say when a statement is missing for the period, so a partial month is ne
 
 - Local only, git-ignored: `statements/`, `data/` (SQLite), `config/`, `reports/`, and any `*.pdf` or `*.csv`.
 - The toolset reads and writes only inside your project folder.
+- The app listens only on your own computer (127.0.0.1) and refuses requests from other websites. Its dashboards, sorting and settings
+  send nothing to any model. Only a question you type in its chat goes to `tms-analyst`, with the month and filters on your screen. The
+  conversation is kept in `data/chat.json` until you choose "Start over".
 - The decision model (used by `tms-categorize`) sees only the cleaned merchant string (for example `CANADIAN TIRE #`).
 - **The agents' language model sees every tool result you ask for.** `tms-steward` and `tms-analyst` are driven by the model
   configured in SAM (the `general` provider), and what a tool returns is part of that conversation. That includes review
@@ -195,15 +225,18 @@ refused and reported, never loaded wrong.
 pip install pdfplumber sam-tool-sdk
 PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 sam/tests/test_synthetic.py
 PYTHONPATH=sam/toolsets/trendmyspend/src/src python3 sam/tests/test_watcher.py
+python3 sam/tests/test_app.py
 ```
 
 `test_synthetic.py` runs the whole pipeline on invented data (load, categorize, refund netting, filters, reports,
-queries). `test_watcher.py` tests the folder watcher with a stand-in for SAM's broker. Tests that need real statements are not in the repository.
+queries). `test_watcher.py` tests the folder watcher with a stand-in for SAM's broker. `test_app.py` tests the app with a stand-in for SAM's
+local address. Tests that need real statements are not in the repository.
 
 ## Repository layout
 
 ```
 README.md  CLAUDE.md  docs/ARCHITECTURE.md
+app/                the browser app: server.py, data.py, chat.py and the page in static/
 scripts/            render_sam.py (YAML for your machine), make_demo_data.py (fictional statements),
                     watch_statements.py (folder watcher), sam_events.py (sends its event to SAM)
 config.example/     starter config; copy to config/ and edit
@@ -217,7 +250,7 @@ sam/tests/          public tests on invented data
 
 ## Status and limits
 
-Starting a run from chat or by dropping a file is built; the background watcher is macOS only. Not built: a model bake-off, parsers for other issuers.
+The app, and starting a run from chat or by dropping a file, are built; the background watcher is macOS only. Not built: a model bake-off, parsers for other issuers.
 SAM workflows and decision nodes are Early Access features and may change. Hardcoded starter rules reflect Canadian (Ontario) merchants; edit `config/rules.json` for yours.
 
 ## License

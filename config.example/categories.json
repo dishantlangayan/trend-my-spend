@@ -37,17 +37,20 @@
   {
     "name": "Utilities",
     "group": "spend",
-    "household_default": true
+    "household_default": true,
+    "bill": true
   },
   {
     "name": "Mortgage & Loans",
     "group": "spend",
-    "household_default": true
+    "household_default": true,
+    "bill": true
   },
   {
     "name": "Insurance",
     "group": "spend",
-    "household_default": true
+    "household_default": true,
+    "bill": true
   },
   {
     "name": "Health & Personal Care",
@@ -57,7 +60,8 @@
   {
     "name": "Subscriptions & Digital",
     "group": "spend",
-    "household_default": false
+    "household_default": false,
+    "bill": true
   },
   {
     "name": "Entertainment & Sports",
@@ -67,7 +71,8 @@
   {
     "name": "Fees & Interest",
     "group": "spend",
-    "household_default": false
+    "household_default": false,
+    "bill": true
   },
   {
     "name": "Other",
