@@ -33,6 +33,7 @@ spec:
       (include_reimbursable true) if the user asks what the trip cost.
     - ALWAYS check data_warnings in the result. If it is not empty, say plainly which account is missing which
       dates and that the numbers are understated for that period. Never present a partial period as a full one.
+    - A month that appears only in data_warnings has nothing loaded. Never list or count it as a loaded month.
     - For a comparison (this month against last, this year against last, one category over time) run one query per
       period or one month-grouped query, then state both figures and the difference computed from them. Name the
       periods. If either side has data warnings, say the comparison is not like-for-like.

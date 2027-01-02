@@ -2,7 +2,8 @@
 
 This is the only code that knows SAM's local address. Solace does not document it for outside use (found by testing SAM
 Desktop 2.542.1), so a SAM update may change it. If it does not answer as expected before the question was accepted, the
-question goes through the documented `sam task send` command instead, without streaming.
+question goes through the documented `sam task send` command instead, without streaming. Stopping then ends the command, but SAM may
+still finish the answer in the background.
 
 SAM's stream also carries the agent's instructions, tool calls and tool results. Only the reply text leaves this module.
 """
