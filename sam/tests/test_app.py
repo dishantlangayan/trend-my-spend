@@ -235,10 +235,14 @@ Sam.mode = "changed"
 ok("does not answer" in list(c.ask("Anyone?", ""))[-1]["error"], "without SAM's address or command the page says to open SAM")
 fake = os.path.join(P, "fake-sam")
 with open(fake, "w") as f:
-    f.write("#!/bin/sh\nfor a; do last=$a; done\necho \"heard: $last\"\n")
+    # like the real one: saves the reply in the -o folder, and prints nothing when told to be quiet
+    f.write("#!/bin/sh\nfor a; do [ \"$before\" = -o ] && out=$a; [ \"$a\" = --quiet ] && quiet=1; before=$a; done\n"
+            "echo \"$a\" > \"$out/response.txt\"; echo \"$out\" > \"$0.out\"\n[ -n \"$quiet\" ] || echo \"heard: $a\"\n")
 os.chmod(fake, 0o755)
 chat.shutil.which = lambda name: fake
 ok(list(c.ask("--help me", ""))[-2]["text"] == "heard: --help me", "the documented command takes over when the address changed")
+with open(fake + ".out") as f:
+    ok(not os.path.exists(f.read().strip()), "the copy of the reply that the command saves is removed")
 chat.shutil.which = real_which
 os.environ["TMS_SAM_URL"] = "http://example.com"
 ok(raises(chat.base_url, chat.ChatError), "an address on another computer is refused")

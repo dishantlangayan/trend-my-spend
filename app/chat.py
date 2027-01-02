@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 import urllib.error
 import urllib.parse
@@ -224,13 +225,16 @@ class Chat:
             raise ChatError("SAM Desktop does not answer. Open it and ask again. Everything else here works without it.")
         session = self.saved["session"] = self.saved["session"] or str(uuid.uuid4())
         yield ""
-        self.process = subprocess.Popen([cli, "task", "send", "--agent", AGENT, "--session-id", session, "--target", "desktop", "--timeout", "3m", "--quiet", "--", prompt],
-                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)
-        try:
-            out, _ = self.process.communicate(timeout=ANSWER_SECONDS + 10)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            raise ChatError("SAM did not answer in time.")
-        if self.process.returncode != 0:
-            raise ChatError("SAM Desktop does not answer. Open it and ask again. Everything else here works without it.")
+        # the command also saves the reply to a file, which must not stay behind; with --quiet it would print no reply
+        with tempfile.TemporaryDirectory(prefix="trendmyspend-") as folder:
+            self.process = subprocess.Popen([cli, "task", "send", "--agent", AGENT, "--session-id", session, "--target", "desktop", "--timeout", "3m",
+                                             "--no-stim", "-o", folder, "--", prompt],
+                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)
+            try:
+                out, _ = self.process.communicate(timeout=ANSWER_SECONDS + 10)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                raise ChatError("SAM did not answer in time.")
+            if self.process.returncode != 0:
+                raise ChatError("SAM Desktop does not answer. Open it and ask again. Everything else here works without it.")
         yield out.strip()
