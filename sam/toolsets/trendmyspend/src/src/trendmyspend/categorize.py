@@ -176,9 +176,7 @@ def add_rule(con, project_dir, match, category, note="", position="first", txn_t
         added = False
     else:
         rules.insert(0 if position != "last" else len(rules), entry)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2)
-            f.write("\n")
+        config.save(project_dir, "rules", cfg)
         added = True
     res = apply(con, project_dir)
     return {"rule_added": added, "position": "first" if position != "last" else "last", "rule_count": len(rules), "apply": res}

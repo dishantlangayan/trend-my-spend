@@ -66,7 +66,25 @@ works offline. The yearly template shares the monthly CSS and helper JS. Merchan
 - Agent and workflow YAML are templates (`*.yaml.tmpl`); `scripts/render_sam.py` fills in your project folder.
 - Workflows and decision nodes are Early Access. A map's item is `{{_map_item}}` and its output is an object keyed by item, which
   `apply_merchant_decisions` unwraps.
-- `tms-analyst` is read-only by instruction; the toolset exposes all tools to any agent that lists it.
+- `tms-analyst` is read-only: `toolsetExcludedTools` takes the toolset's write tools away from it. It can still build the HTML reports.
+
+## Browser app
+
+`python3 app` serves one page on 127.0.0.1. The server imports the toolset's modules directly, so the page, the reports and the agents
+share the same database, rules and names. It uses only the standard library and leaves parsing to the workflow.
+
+- `GET /api/state` sends every loaded spending row (no raw descriptions) plus coverage and settings. The browser filters and adds up, which
+  is why any year, filter or comparison across years is instant. `GET /api/version` changes when the database or a config file does, so an
+  open page refreshes after a statement run.
+- Changes go through `trendmyspend/manage.py`. Each returns what undo needs. Config files are replaced in one step.
+- Access: the Host header must be this address, other origins are refused, every change needs a custom header that other sites cannot
+  send, and no cross-origin permission is ever given. The page may load nothing from outside.
+- "Usual" is the median of the six nearest full months. A month is full when it is over and no account in use by then has a gap. For a
+  month with gaps, the compared months count only the accounts and days loaded in it.
+- Chat: `app/chat.py` finds `tms-analyst` in SAM Desktop's `agentCards`, posts the question to `message:stream` and reads the answer from
+  `sse/subscribe`. Only reply text is passed on. If SAM has not accepted the question there, `sam task send` takes over; once it has, a
+  question is never sent twice.
+- Dropped files are written under a hidden name and then renamed, so the watcher never sees half a file. Nothing is overwritten.
 
 ## Event trigger
 

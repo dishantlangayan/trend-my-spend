@@ -1,6 +1,7 @@
 # TrendMySpend analyst: answers questions about spending and builds the HTML reports. Read-only by design: it never
-# loads, recategorizes or tags anything (that is tms-steward's job). The read-only rule is enforced by the prompt;
-# the shared toolset also exposes the steward's write tools. Field names follow `sam config schema show agent`.
+# loads, recategorizes or tags anything (that is tms-steward's job). toolsetExcludedTools takes the shared toolset's write
+# tools away from it; `sam config plan` does not notice a misspelled tool name there, so check the agent's card after a
+# deploy (the app's chat does). Add every new tool that writes. Field names follow `sam config schema show agent`.
 kind: agent
 name: tms-analyst
 description: TrendMySpend analyst. Answers questions about household spending and income from the loaded statements (totals, trends, comparisons, top merchants, refunds) and builds the monthly and yearly HTML reports. Read-only.
@@ -56,6 +57,19 @@ spec:
     - general
   toolsets:
     - trendmyspend
+  toolsetExcludedTools:
+    trendmyspend:
+      - init_project
+      - scan_statements
+      - ingest_statement
+      - finalize_ingest
+      - categorize_transactions
+      - set_merchant_category
+      - add_category_rule
+      - apply_merchant_decisions
+      - tag_reimbursable
+      - update_claim_status
+      - record_reimbursement
   inputModes:
     - text
   outputModes:
